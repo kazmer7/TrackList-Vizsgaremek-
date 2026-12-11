@@ -1,8 +1,8 @@
 -- =====================================================================
--- TrackList – MySQL adatbázisséma (MySQL 8.0+ / 8.4 LTS)
--- Zenei adatok forrása: MusicBrainz API + Cover Art Archive
--- Az MB-ből érkező rekordokat az MBID (36 karakteres UUID) azonosítja,
--- a saját táblák belső INT kulcsokat használnak.
+-- TrackList – database schema (MySQL 8.0+ / MariaDB 11+)
+-- Music data source: MusicBrainz API + Cover Art Archive
+-- Records coming from MusicBrainz are identified by their MBID (36-char UUID);
+-- our own tables use internal INT keys.
 -- =====================================================================
 
 DROP DATABASE IF EXISTS tracklist;
@@ -12,293 +12,294 @@ CREATE DATABASE tracklist
 USE tracklist;
 
 -- ---------------------------------------------------------------------
--- 1. Felhasználók
+-- 1. Users
 -- ---------------------------------------------------------------------
-CREATE TABLE felhasznalok (
-  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  felhasznalonev  VARCHAR(30)  NOT NULL,
-  email           VARCHAR(255) NOT NULL,
-  jelszo_hash     VARCHAR(255) NOT NULL,           -- pl. BCrypt / ASP.NET PasswordHasher kimenete
-  bemutatkozas    VARCHAR(500) NULL,
-  profilkep_url   VARCHAR(500) NULL,
-  szerepkor       ENUM('felhasznalo','moderator','admin') NOT NULL DEFAULT 'felhasznalo',
-  tiltva_eddig    DATETIME     NULL,               -- NULL = nincs tiltva
-  letrehozva      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  utolso_belepes  DATETIME     NULL,
+CREATE TABLE users (
+  id                   INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username             VARCHAR(30)  NOT NULL,
+  email                VARCHAR(255) NOT NULL,
+  password_hash        VARCHAR(255) NOT NULL,      -- ASP.NET PasswordHasher output
+  bio                  VARCHAR(500) NULL,
+  profile_picture_url  VARCHAR(500) NULL,
+  role                 ENUM('user','moderator','admin') NOT NULL DEFAULT 'user',
+  banned_until         DATETIME     NULL,          -- NULL = not banned
+  created_at           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_login_at        DATETIME     NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_felhasznalok_nev   (felhasznalonev),
-  UNIQUE KEY uq_felhasznalok_email (email)
+  UNIQUE KEY uq_users_username (username),
+  UNIQUE KEY uq_users_email    (email)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 2. MusicBrainz gyorsítótár (cache)
+-- 2. MusicBrainz cache
 -- ---------------------------------------------------------------------
 
 -- MB "artist"
-CREATE TABLE eloadok (
+CREATE TABLE artists (
   id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
   mbid            CHAR(36) CHARACTER SET ascii NOT NULL,
-  nev             VARCHAR(255) NOT NULL,
-  rendezesi_nev   VARCHAR(255) NULL,               -- MB "sort-name", pl. "Beatles, The"
-  tipus           VARCHAR(30)  NULL,               -- MB "type": Person, Group, Orchestra, ...
-  orszag          CHAR(2)      NULL,               -- MB "country" (ISO 3166-1)
-  egyertelmusito  VARCHAR(255) NULL,               -- MB "disambiguation"
-  leiras          TEXT         NULL,               -- saját, admin által szerkeszthető bemutatkozás
-  mb_frissitve    DATETIME     NULL,               -- mikor töltöttük le utoljára az MB-ből
+  name            VARCHAR(255) NOT NULL,
+  sort_name       VARCHAR(255) NULL,               -- MB "sort-name", e.g. "Beatles, The"
+  type            VARCHAR(30)  NULL,               -- MB "type": Person, Group, Orchestra, ...
+  country         CHAR(2)      NULL,               -- MB "country" (ISO 3166-1)
+  disambiguation  VARCHAR(255) NULL,               -- MB "disambiguation"
+  description     TEXT         NULL,               -- our own bio, editable by admins
+  mb_updated_at   DATETIME     NULL,               -- last time we fetched it from MB
   PRIMARY KEY (id),
-  UNIQUE KEY uq_eloadok_mbid (mbid),
-  KEY idx_eloadok_nev (nev)
+  UNIQUE KEY uq_artists_mbid (mbid),
+  KEY idx_artists_name (name)
 ) ENGINE=InnoDB;
 
--- MB "release group" = az "album" mint mű (minden kiadása egy csoportban)
-CREATE TABLE albumok (
-  id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  mbid              CHAR(36) CHARACTER SET ascii NOT NULL,   -- release group MBID
-  cim               VARCHAR(500) NOT NULL,
-  eloado_szoveg     VARCHAR(500) NOT NULL,                   -- kiírt előadó-kredit, pl. "Simon & Garfunkel"
-  tipus             ENUM('album','single','ep','broadcast','other') NULL,  -- MB "primary-type"
-  elso_megjelenes   VARCHAR(10)  NULL,                       -- MB "first-release-date": "2012", "2012-05" vagy "2012-05-22"
-  megjelenes_eve    SMALLINT UNSIGNED NULL,                  -- szűréshez/rendezéshez kiemelve
-  kiadas_mbid       CHAR(36) CHARACTER SET ascii NULL,       -- az a "release", amelyből a tracklistát vettük
-  borito_url        VARCHAR(500) NULL,                       -- pl. https://coverartarchive.org/release-group/{mbid}/front-500
-  mb_frissitve      DATETIME     NULL,
-  letrehozva        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- MB "release group" = the album as a work (all of its releases in one group)
+CREATE TABLE albums (
+  id                  INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  mbid                CHAR(36) CHARACTER SET ascii NOT NULL,   -- release group MBID
+  title               VARCHAR(500) NOT NULL,
+  artist_credit       VARCHAR(500) NOT NULL,                   -- display credit, e.g. "Simon & Garfunkel"
+  type                ENUM('album','single','ep','broadcast','other') NULL,  -- MB "primary-type"
+  first_release_date  VARCHAR(10)  NULL,                       -- MB "first-release-date": "2012", "2012-05" or "2012-05-22"
+  release_year        SMALLINT UNSIGNED NULL,                  -- extracted for filtering/sorting
+  release_mbid        CHAR(36) CHARACTER SET ascii NULL,       -- the "release" the tracklist was taken from
+  cover_url           VARCHAR(500) NULL,                       -- e.g. https://coverartarchive.org/release-group/{mbid}/front-500
+  mb_updated_at       DATETIME     NULL,
+  created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_albumok_mbid (mbid),
-  KEY idx_albumok_ev (megjelenes_eve),
-  FULLTEXT KEY ft_albumok_cim (cim, eloado_szoveg)
+  UNIQUE KEY uq_albums_mbid (mbid),
+  KEY idx_albums_release_year (release_year),
+  FULLTEXT KEY ft_albums_title (title, artist_credit)
 ) ENGINE=InnoDB;
 
--- MB "artist credit": egy albumnak több előadója is lehet, sorrenddel és összekötő szöveggel
-CREATE TABLE album_eloadok (
-  album_id     INT UNSIGNED NOT NULL,
-  pozicio      TINYINT UNSIGNED NOT NULL,          -- 0, 1, 2 ... a kreditben
-  eloado_id    INT UNSIGNED NOT NULL,
-  kreditnev    VARCHAR(255) NOT NULL,              -- MB artist-credit "name" (eltérhet az előadó nevétől)
-  osszekoto    VARCHAR(50)  NOT NULL DEFAULT '',   -- MB "joinphrase", pl. " & ", " feat. "
-  PRIMARY KEY (album_id, pozicio),
-  KEY idx_album_eloadok_eloado (eloado_id),
-  CONSTRAINT fk_ae_album  FOREIGN KEY (album_id)  REFERENCES albumok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_ae_eloado FOREIGN KEY (eloado_id) REFERENCES eloadok(id) ON DELETE CASCADE
+-- MB "artist credit": an album can have several artists, with order and join phrases
+CREATE TABLE album_artists (
+  album_id       INT UNSIGNED NOT NULL,
+  position       TINYINT UNSIGNED NOT NULL,        -- 0, 1, 2 ... within the credit
+  artist_id      INT UNSIGNED NOT NULL,
+  credited_name  VARCHAR(255) NOT NULL,            -- MB artist-credit "name" (may differ from the artist's name)
+  join_phrase    VARCHAR(50)  NOT NULL DEFAULT '', -- MB "joinphrase", e.g. " & ", " feat. "
+  PRIMARY KEY (album_id, position),
+  KEY idx_album_artists_artist (artist_id),
+  CONSTRAINT fk_album_artists_album  FOREIGN KEY (album_id)  REFERENCES albums(id)  ON DELETE CASCADE,
+  CONSTRAINT fk_album_artists_artist FOREIGN KEY (artist_id) REFERENCES artists(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- Egy kiválasztott kiadás (release) tracklistája; MB "track" + hozzá tartozó "recording"
-CREATE TABLE zeneszamok (
+-- Tracklist of one selected release; MB "track" + its "recording"
+CREATE TABLE tracks (
   id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
   album_id        INT UNSIGNED NOT NULL,
-  recording_mbid  CHAR(36) CHARACTER SET ascii NOT NULL,   -- a felvétel MBID-ja (albumokon átívelő azonosító)
-  lemez           TINYINT UNSIGNED NOT NULL DEFAULT 1,     -- MB "medium" position
-  pozicio         SMALLINT UNSIGNED NOT NULL,              -- sorszám a lemezen
-  cim             VARCHAR(500) NOT NULL,
-  eloado_szoveg   VARCHAR(500) NULL,                       -- csak ha eltér az albumétól (pl. feat.)
-  hossz_ms        INT UNSIGNED NULL,                       -- MB "length" ezredmásodpercben
+  recording_mbid  CHAR(36) CHARACTER SET ascii NOT NULL,   -- recording MBID (shared across albums)
+  disc_number     TINYINT UNSIGNED NOT NULL DEFAULT 1,     -- MB "medium" position
+  position        SMALLINT UNSIGNED NOT NULL,              -- track number on the disc
+  title           VARCHAR(500) NOT NULL,
+  artist_credit   VARCHAR(500) NULL,                       -- only if it differs from the album's (e.g. feat.)
+  length_ms       INT UNSIGNED NULL,                       -- MB "length" in milliseconds
   PRIMARY KEY (id),
-  UNIQUE KEY uq_zeneszamok_hely (album_id, lemez, pozicio),
-  KEY idx_zeneszamok_recording (recording_mbid),
-  FULLTEXT KEY ft_zeneszamok_cim (cim),
-  CONSTRAINT fk_zeneszamok_album FOREIGN KEY (album_id) REFERENCES albumok(id) ON DELETE CASCADE
+  UNIQUE KEY uq_tracks_position (album_id, disc_number, position),
+  KEY idx_tracks_recording (recording_mbid),
+  FULLTEXT KEY ft_tracks_title (title),
+  CONSTRAINT fk_tracks_album FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- MB genre (a hivatalos műfajlista; a szabad tageket nem tároljuk)
-CREATE TABLE mufajok (
+-- MB genre (the official genre list; free-form tags are not stored)
+CREATE TABLE genres (
   id    INT UNSIGNED NOT NULL AUTO_INCREMENT,
   mbid  CHAR(36) CHARACTER SET ascii NULL,
-  nev   VARCHAR(100) NOT NULL,
+  name  VARCHAR(100) NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_mufajok_nev  (nev),
-  UNIQUE KEY uq_mufajok_mbid (mbid)
+  UNIQUE KEY uq_genres_name (name),
+  UNIQUE KEY uq_genres_mbid (mbid)
 ) ENGINE=InnoDB;
 
-CREATE TABLE album_mufajok (
-  album_id   INT UNSIGNED NOT NULL,
-  mufaj_id   INT UNSIGNED NOT NULL,
-  szavazat   INT UNSIGNED NOT NULL DEFAULT 0,      -- MB "count": hány MB-szerkesztő adta meg
-  PRIMARY KEY (album_id, mufaj_id),
-  KEY idx_album_mufajok_mufaj (mufaj_id),
-  CONSTRAINT fk_am_album FOREIGN KEY (album_id) REFERENCES albumok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_am_mufaj FOREIGN KEY (mufaj_id) REFERENCES mufajok(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- ---------------------------------------------------------------------
--- 3. Értékelések, listák, kedvencek
--- ---------------------------------------------------------------------
-
--- Albumértékelés + opcionális szöveges vélemény (felhasználónként albumonként egy)
-CREATE TABLE ertekelesek (
-  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  album_id        INT UNSIGNED NOT NULL,
-  pontszam        TINYINT UNSIGNED NOT NULL,       -- 1–5
-  velemeny        TEXT NULL,                       -- NULL = csak pontszám
-  rejtett         BOOLEAN NOT NULL DEFAULT FALSE,  -- moderátor elrejtette
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  modositva       DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_ertekelesek_fa (felhasznalo_id, album_id),
-  KEY idx_ertekelesek_album (album_id, letrehozva),
-  CONSTRAINT ck_ertekelesek_pont CHECK (pontszam BETWEEN 1 AND 5),
-  CONSTRAINT fk_ert_felh  FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_ert_album FOREIGN KEY (album_id)       REFERENCES albumok(id)      ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- Zeneszámonkénti pontozás (szöveg nélkül)
-CREATE TABLE zeneszam_ertekelesek (
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  zeneszam_id     INT UNSIGNED NOT NULL,
-  pontszam        TINYINT UNSIGNED NOT NULL,
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (felhasznalo_id, zeneszam_id),
-  KEY idx_zert_zeneszam (zeneszam_id),
-  CONSTRAINT ck_zert_pont CHECK (pontszam BETWEEN 1 AND 5),
-  CONSTRAINT fk_zert_felh FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_zert_zsz  FOREIGN KEY (zeneszam_id)    REFERENCES zeneszamok(id)   ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE listak (
-  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  cim             VARCHAR(100) NOT NULL,
-  leiras          TEXT NULL,
-  publikus        BOOLEAN NOT NULL DEFAULT TRUE,
-  rangsorolt      BOOLEAN NOT NULL DEFAULT FALSE,  -- számozott toplista-e
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  modositva       DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  KEY idx_listak_felh (felhasznalo_id),
-  CONSTRAINT fk_listak_felh FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE lista_elemek (
-  lista_id    INT UNSIGNED NOT NULL,
+CREATE TABLE album_genres (
   album_id    INT UNSIGNED NOT NULL,
-  pozicio     SMALLINT UNSIGNED NOT NULL,
-  megjegyzes  VARCHAR(500) NULL,
-  hozzaadva   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (lista_id, album_id),               -- egy album egyszer szerepelhet egy listán
-  KEY idx_lista_elemek_sorrend (lista_id, pozicio),
-  KEY idx_lista_elemek_album (album_id),
-  CONSTRAINT fk_le_lista FOREIGN KEY (lista_id) REFERENCES listak(id)  ON DELETE CASCADE,
-  CONSTRAINT fk_le_album FOREIGN KEY (album_id) REFERENCES albumok(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- Profil "Kedvenc albumok" blokkja
-CREATE TABLE kedvenc_albumok (
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  album_id        INT UNSIGNED NOT NULL,
-  pozicio         TINYINT UNSIGNED NOT NULL DEFAULT 0,
-  hozzaadva       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (felhasznalo_id, album_id),
-  KEY idx_kedvenc_album (album_id),
-  CONSTRAINT fk_ked_felh  FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_ked_album FOREIGN KEY (album_id)       REFERENCES albumok(id)      ON DELETE CASCADE
+  genre_id    INT UNSIGNED NOT NULL,
+  vote_count  INT UNSIGNED NOT NULL DEFAULT 0,     -- MB "count": how many MB editors tagged it
+  PRIMARY KEY (album_id, genre_id),
+  KEY idx_album_genres_genre (genre_id),
+  CONSTRAINT fk_album_genres_album FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE,
+  CONSTRAINT fk_album_genres_genre FOREIGN KEY (genre_id) REFERENCES genres(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 4. Közösség: követés, hírfolyam, hozzászólás, kedvelés
+-- 3. Reviews, lists, favorites
 -- ---------------------------------------------------------------------
 
--- Felhasználó követ felhasználót (az önkövetést a backend tiltja, lásd megjegyzés a doksiban)
-CREATE TABLE kovetesek (
-  koveto_id    INT UNSIGNED NOT NULL,
-  kovetett_id  INT UNSIGNED NOT NULL,
-  letrehozva   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (koveto_id, kovetett_id),
-  KEY idx_kovetesek_kovetett (kovetett_id),
-  CONSTRAINT fk_kov_koveto   FOREIGN KEY (koveto_id)   REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_kov_kovetett FOREIGN KEY (kovetett_id) REFERENCES felhasznalok(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- Felhasználó követ előadót (előadó adatlap "Követés" gomb)
-CREATE TABLE eloado_kovetesek (
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  eloado_id       INT UNSIGNED NOT NULL,
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (felhasznalo_id, eloado_id),
-  KEY idx_ekov_eloado (eloado_id),
-  CONSTRAINT fk_ekov_felh   FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_ekov_eloado FOREIGN KEY (eloado_id)      REFERENCES eloadok(id)      ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- Hírfolyam-bejegyzés. Lehet sima poszt, vagy egy értékelés / új lista megosztása.
-CREATE TABLE bejegyzesek (
-  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  tipus           ENUM('poszt','ertekeles','lista') NOT NULL DEFAULT 'poszt',
-  szoveg          TEXT NULL,
-  album_id        INT UNSIGNED NULL,               -- poszthoz csatolt album (opcionális)
-  ertekeles_id    INT UNSIGNED NULL,               -- tipus = 'ertekeles' esetén
-  lista_id        INT UNSIGNED NULL,               -- tipus = 'lista' esetén
-  rejtett         BOOLEAN NOT NULL DEFAULT FALSE,
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- Album rating + optional written review (one per user per album)
+CREATE TABLE reviews (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     INT UNSIGNED NOT NULL,
+  album_id    INT UNSIGNED NOT NULL,
+  rating      TINYINT UNSIGNED NOT NULL,           -- 1–5
+  body        TEXT NULL,                           -- NULL = rating only
+  is_hidden   BOOLEAN NOT NULL DEFAULT FALSE,      -- hidden by a moderator
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_bejegyzesek_ido  (letrehozva),
-  KEY idx_bejegyzesek_felh (felhasznalo_id, letrehozva),
-  CONSTRAINT fk_bej_felh   FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_bej_album  FOREIGN KEY (album_id)       REFERENCES albumok(id)      ON DELETE SET NULL,
-  CONSTRAINT fk_bej_ert    FOREIGN KEY (ertekeles_id)   REFERENCES ertekelesek(id)  ON DELETE CASCADE,
-  CONSTRAINT fk_bej_lista  FOREIGN KEY (lista_id)       REFERENCES listak(id)       ON DELETE CASCADE
+  UNIQUE KEY uq_reviews_user_album (user_id, album_id),
+  KEY idx_reviews_album (album_id, created_at),
+  CONSTRAINT ck_reviews_rating CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT fk_reviews_user  FOREIGN KEY (user_id)  REFERENCES users(id)  ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_album FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE hozzaszolasok (
-  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  bejegyzes_id    INT UNSIGNED NOT NULL,
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  szoveg          VARCHAR(2000) NOT NULL,
-  rejtett         BOOLEAN NOT NULL DEFAULT FALSE,
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- Per-track rating (no text)
+CREATE TABLE track_ratings (
+  user_id     INT UNSIGNED NOT NULL,
+  track_id    INT UNSIGNED NOT NULL,
+  rating      TINYINT UNSIGNED NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, track_id),
+  KEY idx_track_ratings_track (track_id),
+  CONSTRAINT ck_track_ratings_rating CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT fk_track_ratings_user  FOREIGN KEY (user_id)  REFERENCES users(id)  ON DELETE CASCADE,
+  CONSTRAINT fk_track_ratings_track FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- User-made album lists (named user_lists so the C# entity isn't called "List")
+CREATE TABLE user_lists (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id      INT UNSIGNED NOT NULL,
+  title        VARCHAR(100) NOT NULL,
+  description  TEXT NULL,
+  is_public    BOOLEAN NOT NULL DEFAULT TRUE,
+  is_ranked    BOOLEAN NOT NULL DEFAULT FALSE,     -- numbered top list or not
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_hsz_bejegyzes (bejegyzes_id, letrehozva),
-  KEY idx_hsz_felh (felhasznalo_id),
-  CONSTRAINT fk_hsz_bej  FOREIGN KEY (bejegyzes_id)   REFERENCES bejegyzesek(id)  ON DELETE CASCADE,
-  CONSTRAINT fk_hsz_felh FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE
+  KEY idx_user_lists_user (user_id),
+  CONSTRAINT fk_user_lists_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE kedvelesek (
-  felhasznalo_id  INT UNSIGNED NOT NULL,
-  bejegyzes_id    INT UNSIGNED NOT NULL,
-  letrehozva      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (felhasznalo_id, bejegyzes_id),
-  KEY idx_kedv_bej (bejegyzes_id),
-  CONSTRAINT fk_kedv_felh FOREIGN KEY (felhasznalo_id) REFERENCES felhasznalok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_kedv_bej  FOREIGN KEY (bejegyzes_id)   REFERENCES bejegyzesek(id)  ON DELETE CASCADE
+CREATE TABLE list_items (
+  list_id   INT UNSIGNED NOT NULL,
+  album_id  INT UNSIGNED NOT NULL,
+  position  SMALLINT UNSIGNED NOT NULL,
+  note      VARCHAR(500) NULL,
+  added_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (list_id, album_id),                -- an album can appear on a list only once
+  KEY idx_list_items_order (list_id, position),
+  KEY idx_list_items_album (album_id),
+  CONSTRAINT fk_list_items_list  FOREIGN KEY (list_id)  REFERENCES user_lists(id) ON DELETE CASCADE,
+  CONSTRAINT fk_list_items_album FOREIGN KEY (album_id) REFERENCES albums(id)     ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- "Favorite albums" block on the profile
+CREATE TABLE favorite_albums (
+  user_id   INT UNSIGNED NOT NULL,
+  album_id  INT UNSIGNED NOT NULL,
+  position  TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  added_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, album_id),
+  KEY idx_favorite_albums_album (album_id),
+  CONSTRAINT fk_favorite_albums_user  FOREIGN KEY (user_id)  REFERENCES users(id)  ON DELETE CASCADE,
+  CONSTRAINT fk_favorite_albums_album FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 5. Moderáció (a WPF admin felület ezt kezeli)
+-- 4. Community: follows, feed, comments, likes
 -- ---------------------------------------------------------------------
--- Pontosan egy cél-oszlop van kitöltve a tipus szerint; ezt a backend ellenőrzi
--- (MySQL-ben CHECK nem tehető olyan oszlopra, amelyen ON DELETE művelet van).
-CREATE TABLE bejelentesek (
-  id                   INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  bejelento_id         INT UNSIGNED NULL,
-  tipus                ENUM('ertekeles','bejegyzes','hozzaszolas','felhasznalo') NOT NULL,
-  ertekeles_id         INT UNSIGNED NULL,
-  bejegyzes_id         INT UNSIGNED NULL,
-  hozzaszolas_id       INT UNSIGNED NULL,
-  bejelentett_felh_id  INT UNSIGNED NULL,
-  indok                VARCHAR(500) NOT NULL,
-  allapot              ENUM('nyitott','elfogadva','elutasitva') NOT NULL DEFAULT 'nyitott',
-  kezelo_id            INT UNSIGNED NULL,          -- az admin/moderátor, aki lezárta
-  kezelve              DATETIME NULL,
-  letrehozva           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+-- User follows user (self-follow is blocked by the backend, see the design doc)
+CREATE TABLE user_follows (
+  follower_id  INT UNSIGNED NOT NULL,
+  followed_id  INT UNSIGNED NOT NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (follower_id, followed_id),
+  KEY idx_user_follows_followed (followed_id),
+  CONSTRAINT fk_user_follows_follower FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_user_follows_followed FOREIGN KEY (followed_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- User follows artist ("Follow" button on the artist page)
+CREATE TABLE artist_follows (
+  user_id     INT UNSIGNED NOT NULL,
+  artist_id   INT UNSIGNED NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, artist_id),
+  KEY idx_artist_follows_artist (artist_id),
+  CONSTRAINT fk_artist_follows_user   FOREIGN KEY (user_id)   REFERENCES users(id)   ON DELETE CASCADE,
+  CONSTRAINT fk_artist_follows_artist FOREIGN KEY (artist_id) REFERENCES artists(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Feed post. Either a plain post, or a shared review / new list.
+CREATE TABLE posts (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     INT UNSIGNED NOT NULL,
+  type        ENUM('post','review','list') NOT NULL DEFAULT 'post',
+  body        TEXT NULL,
+  album_id    INT UNSIGNED NULL,                   -- album attached to a post (optional)
+  review_id   INT UNSIGNED NULL,                   -- when type = 'review'
+  list_id     INT UNSIGNED NULL,                   -- when type = 'list'
+  is_hidden   BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_bejelentesek_allapot (allapot, letrehozva),
-  CONSTRAINT fk_bjl_bejelento FOREIGN KEY (bejelento_id)        REFERENCES felhasznalok(id)  ON DELETE SET NULL,
-  CONSTRAINT fk_bjl_ert       FOREIGN KEY (ertekeles_id)        REFERENCES ertekelesek(id)   ON DELETE CASCADE,
-  CONSTRAINT fk_bjl_bej       FOREIGN KEY (bejegyzes_id)        REFERENCES bejegyzesek(id)   ON DELETE CASCADE,
-  CONSTRAINT fk_bjl_hsz       FOREIGN KEY (hozzaszolas_id)      REFERENCES hozzaszolasok(id) ON DELETE CASCADE,
-  CONSTRAINT fk_bjl_felh      FOREIGN KEY (bejelentett_felh_id) REFERENCES felhasznalok(id)  ON DELETE CASCADE,
-  CONSTRAINT fk_bjl_kezelo    FOREIGN KEY (kezelo_id)           REFERENCES felhasznalok(id)  ON DELETE SET NULL
+  KEY idx_posts_created (created_at),
+  KEY idx_posts_user (user_id, created_at),
+  CONSTRAINT fk_posts_user   FOREIGN KEY (user_id)   REFERENCES users(id)      ON DELETE CASCADE,
+  CONSTRAINT fk_posts_album  FOREIGN KEY (album_id)  REFERENCES albums(id)     ON DELETE SET NULL,
+  CONSTRAINT fk_posts_review FOREIGN KEY (review_id) REFERENCES reviews(id)    ON DELETE CASCADE,
+  CONSTRAINT fk_posts_list   FOREIGN KEY (list_id)   REFERENCES user_lists(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE comments (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  post_id     INT UNSIGNED NOT NULL,
+  user_id     INT UNSIGNED NOT NULL,
+  body        VARCHAR(2000) NOT NULL,
+  is_hidden   BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_comments_post (post_id, created_at),
+  KEY idx_comments_user (user_id),
+  CONSTRAINT fk_comments_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_comments_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE post_likes (
+  user_id     INT UNSIGNED NOT NULL,
+  post_id     INT UNSIGNED NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, post_id),
+  KEY idx_post_likes_post (post_id),
+  CONSTRAINT fk_post_likes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_post_likes_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 6. Nézet: album statisztika (átlag, darabszám) – "Népszerű albumok", adatlap
+-- 5. Moderation (handled by the WPF admin app)
 -- ---------------------------------------------------------------------
-CREATE VIEW album_statisztika AS
-SELECT a.id                       AS album_id,
-       COUNT(e.id)                AS ertekelesek_szama,
-       ROUND(AVG(e.pontszam), 2)  AS atlag,
-       SUM(e.velemeny IS NOT NULL) AS velemenyek_szama
-FROM albumok a
-LEFT JOIN ertekelesek e ON e.album_id = a.id AND e.rejtett = FALSE
+-- Exactly one target column is filled, depending on type; the backend enforces this
+-- (MySQL does not allow a CHECK on a column that has an ON DELETE action).
+CREATE TABLE reports (
+  id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  reporter_id       INT UNSIGNED NULL,
+  type              ENUM('review','post','comment','user') NOT NULL,
+  review_id         INT UNSIGNED NULL,
+  post_id           INT UNSIGNED NULL,
+  comment_id        INT UNSIGNED NULL,
+  reported_user_id  INT UNSIGNED NULL,
+  reason            VARCHAR(500) NOT NULL,
+  status            ENUM('open','accepted','rejected') NOT NULL DEFAULT 'open',
+  handled_by_id     INT UNSIGNED NULL,             -- the admin/moderator who closed it
+  handled_at        DATETIME NULL,
+  created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_reports_status (status, created_at),
+  CONSTRAINT fk_reports_reporter      FOREIGN KEY (reporter_id)      REFERENCES users(id)    ON DELETE SET NULL,
+  CONSTRAINT fk_reports_review        FOREIGN KEY (review_id)        REFERENCES reviews(id)  ON DELETE CASCADE,
+  CONSTRAINT fk_reports_post          FOREIGN KEY (post_id)          REFERENCES posts(id)    ON DELETE CASCADE,
+  CONSTRAINT fk_reports_comment       FOREIGN KEY (comment_id)       REFERENCES comments(id) ON DELETE CASCADE,
+  CONSTRAINT fk_reports_reported_user FOREIGN KEY (reported_user_id) REFERENCES users(id)    ON DELETE CASCADE,
+  CONSTRAINT fk_reports_handled_by    FOREIGN KEY (handled_by_id)    REFERENCES users(id)    ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 6. View: album statistics (average, counts) – "Popular albums", album page
+-- ---------------------------------------------------------------------
+CREATE VIEW album_stats AS
+SELECT a.id                        AS album_id,
+       COUNT(r.id)                 AS review_count,
+       ROUND(AVG(r.rating), 2)     AS average_rating,
+       SUM(r.body IS NOT NULL)     AS written_review_count
+FROM albums a
+LEFT JOIN reviews r ON r.album_id = a.id AND r.is_hidden = FALSE
 GROUP BY a.id;

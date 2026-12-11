@@ -1,8 +1,8 @@
 # TrackList – Adatbázisterv
 
-MySQL 8.0+ (tesztelve: MySQL 8.4.13). A futtatható létrehozó script: `tracklist_schema.sql`.
+MySQL 8.0+ / MariaDB 11+ (tesztelve: MySQL 8.4.13 és MariaDB 12.3.4). A futtatható létrehozó script: `db/tracklist_schema.sql`.
 
-A táblaneveket a meglévő előkészítő dokumentációhoz igazodva magyarul, ékezet nélkül adtuk meg (`felhasznalok`, `albumok`, `ertekelesek`, `bejegyzesek`, `listak`), kibővítve a drótvázakon látható funkciókkal (követés, kedvelés, hozzászólás, kedvenc albumok, zeneszámok).
+A tábla- és oszlopnevek angolok (snake_case), hogy a backend kódja is végig angol lehessen; a fő táblák (`users`, `albums`, `reviews`, `posts`, `user_lists`) a korábbi előkészítő dokumentáció magyar tábláinak felelnek meg, kibővítve a drótvázakon látható funkciókkal (követés, kedvelés, hozzászólás, kedvenc albumok, zeneszámok).
 
 ## 1. Hogyan jön be a zenei adat (MusicBrainz)
 
@@ -10,186 +10,186 @@ A MusicBrainz-ben három különböző szint van, és fontos, hogy melyiket neve
 
 | MusicBrainz fogalom | Mit jelent | Nálunk |
 |---|---|---|
-| **Release group** | Az album mint mű. Egy release group-ba tartozik minden kiadása (sima, deluxe, remaster, vinyl…). Minden release pontosan egy release group-ba tartozik. | `albumok` – ezt értékelik a felhasználók |
-| **Release** | Egy konkrét kiadás (dátum, ország, vonalkód, kiadó). | csak `albumok.kiadas_mbid`: innen vesszük a tracklistát |
-| **Medium / Track / Recording** | Medium = egy lemez; Track = egy szám egy adott lemezen; Recording = maga a felvétel, ami több kiadáson is szerepelhet | `zeneszamok` (lemez + pozíció + recording MBID) |
-| **Artist credit** | Az előadó(k) kiírása: több előadó, mindegyikhez kiírt név és összekötő ("joinphrase", pl. `" & "`, `" feat. "`) | `album_eloadok` + `albumok.eloado_szoveg` |
-| **Genre** | A tagek közül a hivatalos műfajlistán szereplők, saját MBID-val | `mufajok`, `album_mufajok` |
+| **Release group** | Az album mint mű. Egy release group-ba tartozik minden kiadása (sima, deluxe, remaster, vinyl…). Minden release pontosan egy release group-ba tartozik. | `albums` – ezt értékelik a felhasználók |
+| **Release** | Egy konkrét kiadás (dátum, ország, vonalkód, kiadó). | csak `albums.release_mbid`: innen vesszük a tracklistát |
+| **Medium / Track / Recording** | Medium = egy lemez; Track = egy szám egy adott lemezen; Recording = maga a felvétel, ami több kiadáson is szerepelhet | `tracks` (lemez + pozíció + recording MBID) |
+| **Artist credit** | Az előadó(k) kiírása: több előadó, mindegyikhez kiírt név és összekötő ("joinphrase", pl. `" & "`, `" feat. "`) | `album_artists` + `albums.artist_credit` |
+| **Genre** | A tagek közül a hivatalos műfajlistán szereplők, saját MBID-val | `genres`, `album_genres` |
 
 Miért release group az album? Ha release-t értékelnének, a "Nevermind" értékelései szétszóródnának tucatnyi kiadás között. RYM és AOTY is így működik.
 
-**Folyamat:** a keresés élőben megy a MusicBrainz API-ra. Amikor egy felhasználó megnyit vagy értékel egy albumot, a backend lekéri (`/ws/2/release-group/{mbid}?inc=artist-credits+genres+releases&fmt=json`, majd egy kiválasztott release-t `inc=recordings`-szal), és elmenti a helyi táblákba. Onnantól a saját adatbázisból szolgáljuk ki, az `mb_frissitve` alapján pedig időnként frissítjük.
+**Folyamat:** a keresés élőben megy a MusicBrainz API-ra. Amikor egy felhasználó megnyit vagy értékel egy albumot, a backend lekéri (`/ws/2/release-group/{mbid}?inc=artist-credits+genres+releases&fmt=json`, majd egy kiválasztott release-t `inc=recordings`-szal), és elmenti a helyi táblákba. Onnantól a saját adatbázisból szolgáljuk ki, az `mb_updated_at` alapján pedig időnként frissítjük.
 
 Amire a backendnél figyelni kell (a MusicBrainz API dokumentációja szerint):
 - legfeljebb **1 kérés másodpercenként** IP-címenként, különben 503-at kapunk;
 - kötelező az értelmes **User-Agent**, pl. `TrackList/0.1 ( kapcsolat-email )`;
 - az MBID 36 karakteres UUID. Ha két MB entitást összevonnak, a régi MBID átirányít az újra, így ha a válaszban más `id` jön vissza, frissíteni kell a tárolt `mbid`-t;
-- a `first-release-date` lehet csak év (`"1991"`) vagy év-hónap is, ezért szövegként tároljuk, és mellé kiemeljük az évet (`megjelenes_eve`) szűréshez.
+- a `first-release-date` lehet csak év (`"1991"`) vagy év-hónap is, ezért szövegként tároljuk, és mellé kiemeljük az évet (`release_year`) szűréshez.
 
-**Borító:** Cover Art Archive, `https://coverartarchive.org/release-group/{mbid}/front-500` (méretek: 250 / 500 / 1200). Ha nincs borító, 404-et ad, ezért `borito_url` csak akkor kap értéket, ha van kép.
+**Borító:** Cover Art Archive, `https://coverartarchive.org/release-group/{mbid}/front-500` (méretek: 250 / 500 / 1200). Ha nincs borító, 404-et ad, ezért `cover_url` csak akkor kap értéket, ha van kép.
 
 ## 2. ER-diagram
 
 ```mermaid
 erDiagram
-    felhasznalok ||--o{ ertekelesek : ir
-    felhasznalok ||--o{ zeneszam_ertekelesek : pontoz
-    felhasznalok ||--o{ listak : keszit
-    felhasznalok ||--o{ kedvenc_albumok : jelol
-    felhasznalok ||--o{ kovetesek : "kovet (koveto)"
-    felhasznalok ||--o{ kovetesek : "kovetik (kovetett)"
-    felhasznalok ||--o{ eloado_kovetesek : kovet
-    felhasznalok ||--o{ bejegyzesek : posztol
-    felhasznalok ||--o{ hozzaszolasok : ir
-    felhasznalok ||--o{ kedvelesek : kedvel
-    felhasznalok ||--o{ bejelentesek : "bejelent / kezel"
+    users ||--o{ reviews : ir
+    users ||--o{ track_ratings : pontoz
+    users ||--o{ user_lists : keszit
+    users ||--o{ favorite_albums : jelol
+    users ||--o{ user_follows : "kovet (koveto)"
+    users ||--o{ user_follows : "kovetik (kovetett)"
+    users ||--o{ artist_follows : kovet
+    users ||--o{ posts : posztol
+    users ||--o{ comments : ir
+    users ||--o{ post_likes : kedvel
+    users ||--o{ reports : "bejelent / kezel"
 
-    albumok ||--|{ album_eloadok : "artist credit"
-    eloadok ||--o{ album_eloadok : szerepel
-    eloadok ||--o{ eloado_kovetesek : "kovetik"
-    albumok ||--o{ zeneszamok : tartalmaz
-    albumok ||--o{ album_mufajok : besorolas
-    mufajok ||--o{ album_mufajok : besorolas
+    albums ||--|{ album_artists : "artist credit"
+    artists ||--o{ album_artists : szerepel
+    artists ||--o{ artist_follows : "kovetik"
+    albums ||--o{ tracks : tartalmaz
+    albums ||--o{ album_genres : besorolas
+    genres ||--o{ album_genres : besorolas
 
-    albumok ||--o{ ertekelesek : kap
-    zeneszamok ||--o{ zeneszam_ertekelesek : kap
-    listak ||--o{ lista_elemek : tartalmaz
-    albumok ||--o{ lista_elemek : szerepel
-    albumok ||--o{ kedvenc_albumok : szerepel
+    albums ||--o{ reviews : kap
+    tracks ||--o{ track_ratings : kap
+    user_lists ||--o{ list_items : tartalmaz
+    albums ||--o{ list_items : szerepel
+    albums ||--o{ favorite_albums : szerepel
 
-    bejegyzesek ||--o{ hozzaszolasok : kap
-    bejegyzesek ||--o{ kedvelesek : kap
-    ertekelesek |o--o{ bejegyzesek : "megosztva"
-    listak |o--o{ bejegyzesek : "megosztva"
-    albumok |o--o{ bejegyzesek : "csatolva"
+    posts ||--o{ comments : kap
+    posts ||--o{ post_likes : kap
+    reviews |o--o{ posts : "megosztva"
+    user_lists |o--o{ posts : "megosztva"
+    albums |o--o{ posts : "csatolva"
 
-    ertekelesek |o--o{ bejelentesek : cel
-    bejegyzesek |o--o{ bejelentesek : cel
-    hozzaszolasok |o--o{ bejelentesek : cel
+    reviews |o--o{ reports : cel
+    posts |o--o{ reports : cel
+    comments |o--o{ reports : cel
 
-    felhasznalok {
+    users {
         int id PK
-        varchar felhasznalonev UK
+        varchar username UK
         varchar email UK
-        varchar jelszo_hash
-        enum szerepkor
-        datetime tiltva_eddig
+        varchar password_hash
+        enum role
+        datetime banned_until
     }
-    eloadok {
+    artists {
         int id PK
         char36 mbid UK
-        varchar nev
-        varchar rendezesi_nev
-        varchar tipus
+        varchar name
+        varchar sort_name
+        varchar type
     }
-    albumok {
+    albums {
         int id PK
         char36 mbid UK "release group"
-        varchar cim
-        varchar eloado_szoveg
-        enum tipus
-        varchar elso_megjelenes
-        smallint megjelenes_eve
-        char36 kiadas_mbid "release"
-        varchar borito_url
-        datetime mb_frissitve
+        varchar title
+        varchar artist_credit
+        enum type
+        varchar first_release_date
+        smallint release_year
+        char36 release_mbid "release"
+        varchar cover_url
+        datetime mb_updated_at
     }
-    album_eloadok {
+    album_artists {
         int album_id PK,FK
-        tinyint pozicio PK
-        int eloado_id FK
-        varchar kreditnev
-        varchar osszekoto
+        tinyint position PK
+        int artist_id FK
+        varchar credited_name
+        varchar join_phrase
     }
-    zeneszamok {
+    tracks {
         int id PK
         int album_id FK
         char36 recording_mbid
-        tinyint lemez
-        smallint pozicio
-        varchar cim
-        int hossz_ms
+        tinyint disc_number
+        smallint position
+        varchar title
+        int length_ms
     }
-    mufajok {
+    genres {
         int id PK
         char36 mbid UK
-        varchar nev UK
+        varchar name UK
     }
-    album_mufajok {
+    album_genres {
         int album_id PK,FK
-        int mufaj_id PK,FK
-        int szavazat
+        int genre_id PK,FK
+        int vote_count
     }
-    ertekelesek {
+    reviews {
         int id PK
-        int felhasznalo_id FK
+        int user_id FK
         int album_id FK
-        tinyint pontszam "1-5"
-        text velemeny
-        bool rejtett
+        tinyint rating "1-5"
+        text body
+        bool is_hidden
     }
-    zeneszam_ertekelesek {
-        int felhasznalo_id PK,FK
-        int zeneszam_id PK,FK
-        tinyint pontszam
+    track_ratings {
+        int user_id PK,FK
+        int track_id PK,FK
+        tinyint rating
     }
-    listak {
+    user_lists {
         int id PK
-        int felhasznalo_id FK
-        varchar cim
-        bool publikus
-        bool rangsorolt
+        int user_id FK
+        varchar title
+        bool is_public
+        bool is_ranked
     }
-    lista_elemek {
-        int lista_id PK,FK
+    list_items {
+        int list_id PK,FK
         int album_id PK,FK
-        smallint pozicio
-        varchar megjegyzes
+        smallint position
+        varchar note
     }
-    kedvenc_albumok {
-        int felhasznalo_id PK,FK
+    favorite_albums {
+        int user_id PK,FK
         int album_id PK,FK
-        tinyint pozicio
+        tinyint position
     }
-    kovetesek {
-        int koveto_id PK,FK
-        int kovetett_id PK,FK
+    user_follows {
+        int follower_id PK,FK
+        int followed_id PK,FK
     }
-    eloado_kovetesek {
-        int felhasznalo_id PK,FK
-        int eloado_id PK,FK
+    artist_follows {
+        int user_id PK,FK
+        int artist_id PK,FK
     }
-    bejegyzesek {
+    posts {
         int id PK
-        int felhasznalo_id FK
-        enum tipus
-        text szoveg
+        int user_id FK
+        enum type
+        text body
         int album_id FK
-        int ertekeles_id FK
-        int lista_id FK
-        bool rejtett
+        int review_id FK
+        int list_id FK
+        bool is_hidden
     }
-    hozzaszolasok {
+    comments {
         int id PK
-        int bejegyzes_id FK
-        int felhasznalo_id FK
-        varchar szoveg
-        bool rejtett
+        int post_id FK
+        int user_id FK
+        varchar body
+        bool is_hidden
     }
-    kedvelesek {
-        int felhasznalo_id PK,FK
-        int bejegyzes_id PK,FK
+    post_likes {
+        int user_id PK,FK
+        int post_id PK,FK
     }
-    bejelentesek {
+    reports {
         int id PK
-        int bejelento_id FK
-        enum tipus
-        int ertekeles_id FK
-        int bejegyzes_id FK
-        int hozzaszolas_id FK
-        int bejelentett_felh_id FK
-        enum allapot
-        int kezelo_id FK
+        int reporter_id FK
+        enum type
+        int review_id FK
+        int post_id FK
+        int comment_id FK
+        int reported_user_id FK
+        enum status
+        int handled_by_id FK
     }
 ```
 
@@ -199,78 +199,78 @@ Minden tábla InnoDB, `utf8mb4` (ékezetek, emojik, japán/koreai albumcímek mi
 
 ### Felhasználók
 
-**felhasznalok** – regisztrált felhasználók, adminok is.
+**users** – regisztrált felhasználók, adminok is.
 | Oszlop | Típus | Megjegyzés |
 |---|---|---|
 | id | INT UNSIGNED, PK, AI | |
-| felhasznalonev | VARCHAR(30), UNIQUE | |
+| username | VARCHAR(30), UNIQUE | |
 | email | VARCHAR(255), UNIQUE | |
-| jelszo_hash | VARCHAR(255) | soha nem nyers jelszó |
-| bemutatkozas | VARCHAR(500) NULL | profil |
-| profilkep_url | VARCHAR(500) NULL | |
-| szerepkor | ENUM('felhasznalo','moderator','admin') | a WPF admin csak admin/moderator szerepkörrel léphet be |
-| tiltva_eddig | DATETIME NULL | NULL = nincs tiltva; ideiglenes és végleges (messzi dátum) tiltásra is jó |
-| letrehozva, utolso_belepes | DATETIME | |
+| password_hash | VARCHAR(255) | soha nem nyers jelszó |
+| bio | VARCHAR(500) NULL | profil |
+| profile_picture_url | VARCHAR(500) NULL | |
+| role | ENUM('user','moderator','admin') | a WPF admin csak admin/moderator szerepkörrel léphet be |
+| banned_until | DATETIME NULL | NULL = nincs tiltva; ideiglenes és végleges (messzi dátum) tiltásra is jó |
+| created_at, last_login_at | DATETIME | |
 
 ### MusicBrainz cache
 
-**eloadok** – MB artist. `mbid` UNIQUE, `nev`, `rendezesi_nev` (sort-name), `tipus` (Person/Group…), `orszag` (ISO kód), `egyertelmusito` (disambiguation, pl. két azonos nevű zenekar megkülönböztetésére), `leiras` (saját, adminból szerkeszthető bemutatkozó), `mb_frissitve`. Index: `nev`.
+**artists** – MB artist. `mbid` UNIQUE, `name`, `sort_name` (sort-name), `type` (Person/Group…), `country` (ISO kód), `disambiguation` (disambiguation, pl. két azonos nevű zenekar megkülönböztetésére), `description` (saját, adminból szerkeszthető bemutatkozó), `mb_updated_at`. Index: `name`.
 
-**albumok** – MB release group. `mbid` UNIQUE, `cim`, `eloado_szoveg` (kész kiírás, hogy listázásnál ne kelljen joinolni), `tipus` (MB primary type: album/single/ep/broadcast/other), `elso_megjelenes` (VARCHAR(10), lásd fent), `megjelenes_eve`, `kiadas_mbid`, `borito_url`, `mb_frissitve`. Indexek: `megjelenes_eve`, FULLTEXT (`cim`, `eloado_szoveg`) a helyi kereséshez.
+**albums** – MB release group. `mbid` UNIQUE, `title`, `artist_credit` (kész kiírás, hogy listázásnál ne kelljen joinolni), `type` (MB primary type: album/single/ep/broadcast/other), `first_release_date` (VARCHAR(10), lásd fent), `release_year`, `release_mbid`, `cover_url`, `mb_updated_at`. Indexek: `release_year`, FULLTEXT (`title`, `artist_credit`) a helyi kereséshez.
 
-**album_eloadok** – az artist credit sorai. PK (`album_id`, `pozicio`). `eloado_id` FK, `kreditnev` (ahogy az albumon szerepel), `osszekoto` (joinphrase). Ebből jön az előadó adatlapon az "Albumok / EP-k" lista.
+**album_artists** – az artist credit sorai. PK (`album_id`, `position`). `artist_id` FK, `credited_name` (ahogy az albumon szerepel), `join_phrase` (joinphrase). Ebből jön az előadó adatlapon az "Albumok / EP-k" lista.
 
-**zeneszamok** – a kiválasztott kiadás tracklistája. `album_id` FK, `recording_mbid`, `lemez`, `pozicio`, `cim`, `eloado_szoveg` (csak ha eltér, pl. feat.), `hossz_ms`. UNIQUE (`album_id`, `lemez`, `pozicio`). Index: `recording_mbid`, FULLTEXT `cim`.
+**tracks** – a kiválasztott kiadás tracklistája. `album_id` FK, `recording_mbid`, `disc_number`, `position`, `title`, `artist_credit` (csak ha eltér, pl. feat.), `length_ms`. UNIQUE (`album_id`, `disc_number`, `position`). Index: `recording_mbid`, FULLTEXT `title`.
 
-**mufajok** – `nev` UNIQUE, `mbid` UNIQUE NULL. **album_mufajok** – kapcsolótábla, PK (`album_id`, `mufaj_id`), `szavazat` = MB "count", ebből választjuk ki a fő műfajt.
+**genres** – `name` UNIQUE, `mbid` UNIQUE NULL. **album_genres** – kapcsolótábla, PK (`album_id`, `genre_id`), `vote_count` = MB "count", ebből választjuk ki a fő műfajt.
 
 ### Értékelés és listák
 
-**ertekelesek** – pontszám + opcionális vélemény egy táblában. UNIQUE (`felhasznalo_id`, `album_id`): egy felhasználó egy albumot egyszer értékel, újraértékeléskor UPDATE. CHECK: `pontszam BETWEEN 1 AND 5`. `rejtett` a moderációhoz. Index: (`album_id`, `letrehozva`) az adatlap véleménylistájához.
+**reviews** – pontszám + opcionális vélemény egy táblában. UNIQUE (`user_id`, `album_id`): egy felhasználó egy albumot egyszer értékel, újraértékeléskor UPDATE. CHECK: `rating BETWEEN 1 AND 5`. `is_hidden` a moderációhoz. Index: (`album_id`, `created_at`) az adatlap véleménylistájához.
 
-**zeneszam_ertekelesek** – PK (`felhasznalo_id`, `zeneszam_id`), `pontszam` 1–5.
+**track_ratings** – PK (`user_id`, `track_id`), `rating` 1–5.
 
-**listak** – `felhasznalo_id` FK, `cim`, `leiras`, `publikus`, `rangsorolt` (számozott toplista-e).
+**user_lists** – `user_id` FK, `title`, `description`, `is_public`, `is_ranked` (számozott toplista-e).
 
-**lista_elemek** – PK (`lista_id`, `album_id`), `pozicio`, `megjegyzes`. Index (`lista_id`, `pozicio`) a rendezett listázáshoz.
+**list_items** – PK (`list_id`, `album_id`), `position`, `note`. Index (`list_id`, `position`) a rendezett listázáshoz.
 
-**kedvenc_albumok** – a profil "Kedvenc albumok" blokkja. PK (`felhasznalo_id`, `album_id`), `pozicio`.
+**favorite_albums** – a profil "Kedvenc albumok" blokkja. PK (`user_id`, `album_id`), `position`.
 
 ### Közösség
 
-**kovetesek** – felhasználó követ felhasználót, PK (`koveto_id`, `kovetett_id`). **eloado_kovetesek** – felhasználó követ előadót.
+**user_follows** – felhasználó követ felhasználót, PK (`follower_id`, `followed_id`). **artist_follows** – felhasználó követ előadót.
 
-**bejegyzesek** – a hírfolyam elemei. `tipus`: `poszt` (saját szöveg, opcionálisan csatolt albummal), `ertekeles` (egy értékelés megosztása, `ertekeles_id`), `lista` (új lista, `lista_id`). Indexek: `letrehozva`, (`felhasznalo_id`, `letrehozva`) a "követettek friss posztjai" lekérdezéshez.
+**posts** – a hírfolyam elemei. `type`: `post` (saját szöveg, opcionálisan csatolt albummal), `review` (egy értékelés megosztása, `review_id`), `list` (új lista, `list_id`). Indexek: `created_at`, (`user_id`, `created_at`) a "követettek friss posztjai" lekérdezéshez.
 
-**hozzaszolasok** – `bejegyzes_id`, `felhasznalo_id`, `szoveg`, `rejtett`. **kedvelesek** – PK (`felhasznalo_id`, `bejegyzes_id`), így egy bejegyzést egyszer lehet kedvelni.
+**comments** – `post_id`, `user_id`, `body`, `is_hidden`. **post_likes** – PK (`user_id`, `post_id`), így egy bejegyzést egyszer lehet kedvelni.
 
 ### Moderáció (WPF admin)
 
-**bejelentesek** – `tipus` szerint pontosan egy cél-oszlop van kitöltve (`ertekeles_id` / `bejegyzes_id` / `hozzaszolas_id` / `bejelentett_felh_id`). `indok`, `allapot` (nyitott/elfogadva/elutasitva), `kezelo_id` (admin), `kezelve`. Index (`allapot`, `letrehozva`) a "nyitott bejelentések" listához. Elfogadáskor az admin a cél `rejtett` mezőjét állítja TRUE-ra, vagy kitiltja a felhasználót.
+**reports** – `type` szerint pontosan egy cél-oszlop van kitöltve (`review_id` / `post_id` / `comment_id` / `reported_user_id`). `reason`, `status` (`open` / `accepted` / `rejected`), `handled_by_id` (admin), `handled_at`. Index (`status`, `created_at`) a "nyitott bejelentések" listához. Elfogadáskor az admin a cél `is_hidden` mezőjét állítja TRUE-ra, vagy kitiltja a felhasználót.
 
 ### Nézet
 
-**album_statisztika** – albumonként értékelésszám, átlag, véleményszám (a rejtett értékeléseket kihagyja). Ebből megy az adatlap "Átlagos értékelés: 4,2 / 5 · 124 felhasználó" sora és a "Népszerű albumok".
+**album_stats** – albumonként értékelésszám, átlag, véleményszám (a rejtett értékeléseket kihagyja). Ebből megy az adatlap "Átlagos értékelés: 4,2 / 5 · 124 felhasználó" sora és a "Népszerű albumok".
 
 ## 4. Fontosabb döntések röviden
 
 1. **Belső INT kulcs + egyedi MBID.** A saját táblák kis, gyors INT kulcsokkal hivatkoznak egymásra, az MBID csak a MusicBrainz-zel való összekötésre kell. Így egy MBID-változás (entitások összevonása) egyetlen mező frissítése.
 2. **Csak azt tároljuk el, amit valaki megnyitott vagy értékelt.** A teljes MusicBrainz-adatbázis több millió release; nem cél lemásolni.
-3. **Egy kiadás tracklistája.** Egy release group-on belül a kiadások tracklistája eltérhet (bónusz számok). Egyet választunk (pl. a legkorábbi hivatalos, `status = official` kiadást), és eltároljuk a `kiadas_mbid`-t, hogy látsszon, honnan jön.
-4. **Pontszám és vélemény egy táblában**, ahogy a korábbi tervben is szerepelt. Egyszerűbb lekérdezések, és a UNIQUE kulcs garantálja az "egy felhasználó, egy értékelés" szabályt. A drótvázak alapján 1–5 egész skála; ha RYM-szerű fél csillag kell, a `pontszam` lehet 1–10 (felcsillagokban), csak a CHECK változik.
-5. **A hírfolyam egyetlen táblán megy (`bejegyzesek`).** Értékelés vagy lista megosztásakor a backend létrehoz egy bejegyzést, így a kedvelés és a hozzászólás mindig csak bejegyzésre mutat, valódi idegen kulccsal (nem kell "polimorf" cél_tipus+cél_id megoldás).
+3. **Egy kiadás tracklistája.** Egy release group-on belül a kiadások tracklistája eltérhet (bónusz számok). Egyet választunk (pl. a legkorábbi hivatalos, `status = official` kiadást), és eltároljuk a `release_mbid`-t, hogy látsszon, honnan jön.
+4. **Pontszám és vélemény egy táblában**, ahogy a korábbi tervben is szerepelt. Egyszerűbb lekérdezések, és a UNIQUE kulcs garantálja az "egy felhasználó, egy értékelés" szabályt. A drótvázak alapján 1–5 egész skála; ha RYM-szerű fél csillag kell, a `rating` lehet 1–10 (felcsillagokban), csak a CHECK változik.
+5. **A hírfolyam egyetlen táblán megy (`posts`).** Értékelés vagy lista megosztásakor a backend létrehoz egy bejegyzést, így a kedvelés és a hozzászólás mindig csak bejegyzésre mutat, valódi idegen kulccsal (nem kell "polimorf" cél_tipus+cél_id megoldás).
 6. **Műfajok:** csak a MusicBrainz hivatalos műfajlistáját tároljuk (`inc=genres`), a szabad tageket (`inc=tags`) nem, mert azok zajosak.
 7. **Szerepkör ENUM-ként** a felhasználó táblában, mert csak három fix szerepkör van; külön szerepkör tábla ennél túlzás lenne.
 
-**Amit a backendnek kell ellenőriznie** (a MySQL CHECK nem használható olyan oszlopon, amelyhez ON DELETE CASCADE / SET NULL tartozik): önmaga követésének tiltása (`koveto_id <> kovetett_id`), és hogy a `bejelentesek` / `bejegyzesek` sorában a `tipus`-nak megfelelő cél-oszlop legyen kitöltve.
+**Amit a backendnek kell ellenőriznie** (a MySQL CHECK nem használható olyan oszlopon, amelyhez ON DELETE CASCADE / SET NULL tartozik): önmaga követésének tiltása (`follower_id <> followed_id`), és hogy a `reports` / `posts` sorában a `type`-nak megfelelő cél-oszlop legyen kitöltve.
 
-**Törlés:** a felhasználó törlése kaszkádolva törli az értékeléseit, listáit, posztjait. Éles működésben érdemesebb tiltani (`tiltva_eddig`), mint törölni.
+**Törlés:** a felhasználó törlése kaszkádolva törli az értékeléseit, listáit, posztjait. Éles működésben érdemesebb tiltani (`banned_until`), mint törölni.
 
 **Szándékosan kihagytuk** (később bővíthető): kiadások (release) és kiadók teljes tárolása, release group másodlagos típusok (live, compilation, soundtrack…), értesítések, admin műveleti napló.
 
 ## 5. Ellenőrzés
 
-A scriptet MySQL 8.4.13-on lefuttattuk: minden tábla és a nézet létrejött. Mintaadatokkal teszteltük, hogy a CHECK elutasítja a 6-os pontszámot, a UNIQUE kulcs a második értékelést ugyanarra az albumra, és hogy egy felhasználó törlése kaszkádolva törli a hozzá tartozó értékeléseket, bejegyzéseket, hozzászólásokat és bejelentéseket.
+A scriptet MySQL 8.4.13-on és MariaDB 12.3.4-en lefuttattuk: minden tábla és a nézet létrejött. Mintaadatokkal teszteltük, hogy a CHECK elutasítja a 6-os pontszámot, a UNIQUE kulcs a második értékelést ugyanarra az albumra, és hogy egy felhasználó törlése kaszkádolva törli a hozzá tartozó értékeléseket, bejegyzéseket, hozzászólásokat és bejelentéseket.
 
 ## Források
 
