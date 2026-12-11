@@ -12,718 +12,327 @@ public partial class TrackListContext : DbContext
     {
     }
 
-    public virtual DbSet<AlbumEloadok> AlbumEloadok { get; set; }
+    public virtual DbSet<Album> Albums { get; set; }
 
-    public virtual DbSet<AlbumMufajok> AlbumMufajok { get; set; }
+    public virtual DbSet<AlbumArtist> AlbumArtists { get; set; }
 
-    public virtual DbSet<AlbumStatisztika> AlbumStatisztika { get; set; }
+    public virtual DbSet<AlbumGenre> AlbumGenres { get; set; }
 
-    public virtual DbSet<Albumok> Albumok { get; set; }
+    public virtual DbSet<AlbumStat> AlbumStats { get; set; }
 
-    public virtual DbSet<Bejegyzesek> Bejegyzesek { get; set; }
+    public virtual DbSet<Artist> Artists { get; set; }
 
-    public virtual DbSet<Bejelentesek> Bejelentesek { get; set; }
+    public virtual DbSet<ArtistFollow> ArtistFollows { get; set; }
 
-    public virtual DbSet<EloadoKovetesek> EloadoKovetesek { get; set; }
+    public virtual DbSet<Comment> Comments { get; set; }
 
-    public virtual DbSet<Eloadok> Eloadok { get; set; }
+    public virtual DbSet<FavoriteAlbum> FavoriteAlbums { get; set; }
 
-    public virtual DbSet<Ertekelesek> Ertekelesek { get; set; }
+    public virtual DbSet<Genre> Genres { get; set; }
 
-    public virtual DbSet<Felhasznalok> Felhasznalok { get; set; }
+    public virtual DbSet<ListItem> ListItems { get; set; }
 
-    public virtual DbSet<Hozzaszolasok> Hozzaszolasok { get; set; }
+    public virtual DbSet<Post> Posts { get; set; }
 
-    public virtual DbSet<Kedvelesek> Kedvelesek { get; set; }
+    public virtual DbSet<PostLike> PostLikes { get; set; }
 
-    public virtual DbSet<KedvencAlbumok> KedvencAlbumok { get; set; }
+    public virtual DbSet<Report> Reports { get; set; }
 
-    public virtual DbSet<Kovetesek> Kovetesek { get; set; }
+    public virtual DbSet<Review> Reviews { get; set; }
 
-    public virtual DbSet<ListaElemek> ListaElemek { get; set; }
+    public virtual DbSet<Track> Tracks { get; set; }
 
-    public virtual DbSet<Listak> Listak { get; set; }
+    public virtual DbSet<TrackRating> TrackRatings { get; set; }
 
-    public virtual DbSet<Mufajok> Mufajok { get; set; }
+    public virtual DbSet<User> Users { get; set; }
 
-    public virtual DbSet<ZeneszamErtekelesek> ZeneszamErtekelesek { get; set; }
+    public virtual DbSet<UserFollow> UserFollows { get; set; }
 
-    public virtual DbSet<Zeneszamok> Zeneszamok { get; set; }
+    public virtual DbSet<UserList> UserLists { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<AlbumEloadok>(entity =>
+        modelBuilder.Entity<Album>(entity =>
         {
-            entity.HasKey(e => new { e.AlbumId, e.Pozicio }).HasName("PRIMARY");
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
 
-            entity.ToTable("album_eloadok");
+            entity.ToTable("albums");
 
-            entity.HasIndex(e => e.EloadoId, "idx_album_eloadok_eloado");
+            entity.HasIndex(e => new { e.Title, e.ArtistCredit }, "ft_albums_title");
+
+            entity.HasIndex(e => e.ReleaseYear, "idx_albums_release_year");
+
+            entity.HasIndex(e => e.Mbid, "uq_albums_mbid").IsUnique();
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.ArtistCredit)
+                .HasMaxLength(500)
+                .HasColumnName("artist_credit");
+            entity.Property(e => e.CoverUrl)
+                .HasMaxLength(500)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("cover_url");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.FirstReleaseDate)
+                .HasMaxLength(10)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("first_release_date");
+            entity.Property(e => e.MbUpdatedAt)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("mb_updated_at");
+            entity.Property(e => e.Mbid).HasColumnName("mbid");
+            entity.Property(e => e.ReleaseMbid)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("release_mbid");
+            entity.Property(e => e.ReleaseYear)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("smallint(5) unsigned")
+                .HasColumnName("release_year");
+            entity.Property(e => e.Title)
+                .HasMaxLength(500)
+                .HasColumnName("title");
+            entity.Property(e => e.Type)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("enum('album','single','ep','broadcast','other')")
+                .HasColumnName("type");
+        });
+
+        modelBuilder.Entity<AlbumArtist>(entity =>
+        {
+            entity.HasKey(e => new { e.AlbumId, e.Position }).HasName("PRIMARY");
+
+            entity.ToTable("album_artists");
+
+            entity.HasIndex(e => e.ArtistId, "idx_album_artists_artist");
 
             entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("album_id");
-            entity.Property(e => e.Pozicio)
+            entity.Property(e => e.Position)
                 .HasColumnType("tinyint(3) unsigned")
-                .HasColumnName("pozicio");
-            entity.Property(e => e.EloadoId)
+                .HasColumnName("position");
+            entity.Property(e => e.ArtistId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("eloado_id");
-            entity.Property(e => e.Kreditnev)
+                .HasColumnName("artist_id");
+            entity.Property(e => e.CreditedName)
                 .HasMaxLength(255)
-                .HasColumnName("kreditnev");
-            entity.Property(e => e.Osszekoto)
+                .HasColumnName("credited_name");
+            entity.Property(e => e.JoinPhrase)
                 .HasMaxLength(50)
                 .HasDefaultValueSql("''''''")
-                .HasColumnName("osszekoto");
+                .HasColumnName("join_phrase");
 
-            entity.HasOne(d => d.Album).WithMany(p => p.AlbumEloadok)
+            entity.HasOne(d => d.Album).WithMany(p => p.AlbumArtists)
                 .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_ae_album");
+                .HasConstraintName("fk_album_artists_album");
 
-            entity.HasOne(d => d.Eloado).WithMany(p => p.AlbumEloadok)
-                .HasForeignKey(d => d.EloadoId)
-                .HasConstraintName("fk_ae_eloado");
+            entity.HasOne(d => d.Artist).WithMany(p => p.AlbumArtists)
+                .HasForeignKey(d => d.ArtistId)
+                .HasConstraintName("fk_album_artists_artist");
         });
 
-        modelBuilder.Entity<AlbumMufajok>(entity =>
+        modelBuilder.Entity<AlbumGenre>(entity =>
         {
-            entity.HasKey(e => new { e.AlbumId, e.MufajId }).HasName("PRIMARY");
+            entity.HasKey(e => new { e.AlbumId, e.GenreId }).HasName("PRIMARY");
 
-            entity.ToTable("album_mufajok");
+            entity.ToTable("album_genres");
 
-            entity.HasIndex(e => e.MufajId, "idx_album_mufajok_mufaj");
+            entity.HasIndex(e => e.GenreId, "idx_album_genres_genre");
 
             entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("album_id");
-            entity.Property(e => e.MufajId)
+            entity.Property(e => e.GenreId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("mufaj_id");
-            entity.Property(e => e.Szavazat)
+                .HasColumnName("genre_id");
+            entity.Property(e => e.VoteCount)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("szavazat");
+                .HasColumnName("vote_count");
 
-            entity.HasOne(d => d.Album).WithMany(p => p.AlbumMufajok)
+            entity.HasOne(d => d.Album).WithMany(p => p.AlbumGenres)
                 .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_am_album");
+                .HasConstraintName("fk_album_genres_album");
 
-            entity.HasOne(d => d.Mufaj).WithMany(p => p.AlbumMufajok)
-                .HasForeignKey(d => d.MufajId)
-                .HasConstraintName("fk_am_mufaj");
+            entity.HasOne(d => d.Genre).WithMany(p => p.AlbumGenres)
+                .HasForeignKey(d => d.GenreId)
+                .HasConstraintName("fk_album_genres_genre");
         });
 
-        modelBuilder.Entity<AlbumStatisztika>(entity =>
+        modelBuilder.Entity<AlbumStat>(entity =>
         {
             entity
                 .HasNoKey()
-                .ToView("album_statisztika");
+                .ToView("album_stats");
 
             entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("album_id");
-            entity.Property(e => e.Atlag)
+            entity.Property(e => e.AverageRating)
                 .HasPrecision(6)
                 .HasDefaultValueSql("'NULL'")
-                .HasColumnName("atlag");
-            entity.Property(e => e.ErtekelesekSzama)
+                .HasColumnName("average_rating");
+            entity.Property(e => e.ReviewCount)
                 .HasColumnType("bigint(21)")
-                .HasColumnName("ertekelesek_szama");
-            entity.Property(e => e.VelemenyekSzama)
+                .HasColumnName("review_count");
+            entity.Property(e => e.WrittenReviewCount)
                 .HasPrecision(23)
                 .HasDefaultValueSql("'NULL'")
-                .HasColumnName("velemenyek_szama");
+                .HasColumnName("written_review_count");
         });
 
-        modelBuilder.Entity<Albumok>(entity =>
+        modelBuilder.Entity<Artist>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
-            entity.ToTable("albumok");
+            entity.ToTable("artists");
 
-            entity.HasIndex(e => new { e.Cim, e.EloadoSzoveg }, "ft_albumok_cim");
+            entity.HasIndex(e => e.Name, "idx_artists_name");
 
-            entity.HasIndex(e => e.MegjelenesEve, "idx_albumok_ev");
-
-            entity.HasIndex(e => e.Mbid, "uq_albumok_mbid").IsUnique();
+            entity.HasIndex(e => e.Mbid, "uq_artists_mbid").IsUnique();
 
             entity.Property(e => e.Id)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("id");
-            entity.Property(e => e.BoritoUrl)
-                .HasMaxLength(500)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("borito_url");
-            entity.Property(e => e.Cim)
-                .HasMaxLength(500)
-                .HasColumnName("cim");
-            entity.Property(e => e.EloadoSzoveg)
-                .HasMaxLength(500)
-                .HasColumnName("eloado_szoveg");
-            entity.Property(e => e.ElsoMegjelenes)
-                .HasMaxLength(10)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("elso_megjelenes");
-            entity.Property(e => e.KiadasMbid)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("kiadas_mbid");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.MbFrissitve)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("mb_frissitve");
-            entity.Property(e => e.Mbid).HasColumnName("mbid");
-            entity.Property(e => e.MegjelenesEve)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("smallint(5) unsigned")
-                .HasColumnName("megjelenes_eve");
-            entity.Property(e => e.Tipus)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("enum('album','single','ep','broadcast','other')")
-                .HasColumnName("tipus");
-        });
-
-        modelBuilder.Entity<Bejegyzesek>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("bejegyzesek");
-
-            entity.HasIndex(e => e.AlbumId, "fk_bej_album");
-
-            entity.HasIndex(e => e.ErtekelesId, "fk_bej_ert");
-
-            entity.HasIndex(e => e.ListaId, "fk_bej_lista");
-
-            entity.HasIndex(e => new { e.FelhasznaloId, e.Letrehozva }, "idx_bejegyzesek_felh");
-
-            entity.HasIndex(e => e.Letrehozva, "idx_bejegyzesek_ido");
-
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.AlbumId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("album_id");
-            entity.Property(e => e.ErtekelesId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("ertekeles_id");
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.ListaId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("lista_id");
-            entity.Property(e => e.Rejtett).HasColumnName("rejtett");
-            entity.Property(e => e.Szoveg)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("text")
-                .HasColumnName("szoveg");
-            entity.Property(e => e.Tipus)
-                .HasDefaultValueSql("'''poszt'''")
-                .HasColumnType("enum('poszt','ertekeles','lista')")
-                .HasColumnName("tipus");
-
-            entity.HasOne(d => d.Album).WithMany(p => p.Bejegyzesek)
-                .HasForeignKey(d => d.AlbumId)
-                .OnDelete(DeleteBehavior.SetNull)
-                .HasConstraintName("fk_bej_album");
-
-            entity.HasOne(d => d.Ertekeles).WithMany(p => p.Bejegyzesek)
-                .HasForeignKey(d => d.ErtekelesId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bej_ert");
-
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.Bejegyzesek)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_bej_felh");
-
-            entity.HasOne(d => d.Lista).WithMany(p => p.Bejegyzesek)
-                .HasForeignKey(d => d.ListaId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bej_lista");
-        });
-
-        modelBuilder.Entity<Bejelentesek>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("bejelentesek");
-
-            entity.HasIndex(e => e.BejegyzesId, "fk_bjl_bej");
-
-            entity.HasIndex(e => e.BejelentoId, "fk_bjl_bejelento");
-
-            entity.HasIndex(e => e.ErtekelesId, "fk_bjl_ert");
-
-            entity.HasIndex(e => e.BejelentettFelhId, "fk_bjl_felh");
-
-            entity.HasIndex(e => e.HozzaszolasId, "fk_bjl_hsz");
-
-            entity.HasIndex(e => e.KezeloId, "fk_bjl_kezelo");
-
-            entity.HasIndex(e => new { e.Allapot, e.Letrehozva }, "idx_bejelentesek_allapot");
-
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.Allapot)
-                .HasDefaultValueSql("'''nyitott'''")
-                .HasColumnType("enum('nyitott','elfogadva','elutasitva')")
-                .HasColumnName("allapot");
-            entity.Property(e => e.BejegyzesId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("bejegyzes_id");
-            entity.Property(e => e.BejelentettFelhId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("bejelentett_felh_id");
-            entity.Property(e => e.BejelentoId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("bejelento_id");
-            entity.Property(e => e.ErtekelesId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("ertekeles_id");
-            entity.Property(e => e.HozzaszolasId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("hozzaszolas_id");
-            entity.Property(e => e.Indok)
-                .HasMaxLength(500)
-                .HasColumnName("indok");
-            entity.Property(e => e.KezeloId)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("kezelo_id");
-            entity.Property(e => e.Kezelve)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("kezelve");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.Tipus)
-                .HasColumnType("enum('ertekeles','bejegyzes','hozzaszolas','felhasznalo')")
-                .HasColumnName("tipus");
-
-            entity.HasOne(d => d.Bejegyzes).WithMany(p => p.Bejelentesek)
-                .HasForeignKey(d => d.BejegyzesId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bjl_bej");
-
-            entity.HasOne(d => d.BejelentettFelh).WithMany(p => p.BejelentesekBejelentettFelh)
-                .HasForeignKey(d => d.BejelentettFelhId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bjl_felh");
-
-            entity.HasOne(d => d.Bejelento).WithMany(p => p.BejelentesekBejelento)
-                .HasForeignKey(d => d.BejelentoId)
-                .OnDelete(DeleteBehavior.SetNull)
-                .HasConstraintName("fk_bjl_bejelento");
-
-            entity.HasOne(d => d.Ertekeles).WithMany(p => p.Bejelentesek)
-                .HasForeignKey(d => d.ErtekelesId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bjl_ert");
-
-            entity.HasOne(d => d.Hozzaszolas).WithMany(p => p.Bejelentesek)
-                .HasForeignKey(d => d.HozzaszolasId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_bjl_hsz");
-
-            entity.HasOne(d => d.Kezelo).WithMany(p => p.BejelentesekKezelo)
-                .HasForeignKey(d => d.KezeloId)
-                .OnDelete(DeleteBehavior.SetNull)
-                .HasConstraintName("fk_bjl_kezelo");
-        });
-
-        modelBuilder.Entity<EloadoKovetesek>(entity =>
-        {
-            entity.HasKey(e => new { e.FelhasznaloId, e.EloadoId }).HasName("PRIMARY");
-
-            entity.ToTable("eloado_kovetesek");
-
-            entity.HasIndex(e => e.EloadoId, "idx_ekov_eloado");
-
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.EloadoId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("eloado_id");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-
-            entity.HasOne(d => d.Eloado).WithMany(p => p.EloadoKovetesek)
-                .HasForeignKey(d => d.EloadoId)
-                .HasConstraintName("fk_ekov_eloado");
-
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.EloadoKovetesek)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_ekov_felh");
-        });
-
-        modelBuilder.Entity<Eloadok>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("eloadok");
-
-            entity.HasIndex(e => e.Nev, "idx_eloadok_nev");
-
-            entity.HasIndex(e => e.Mbid, "uq_eloadok_mbid").IsUnique();
-
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.Egyertelmusito)
-                .HasMaxLength(255)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("egyertelmusito");
-            entity.Property(e => e.Leiras)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("text")
-                .HasColumnName("leiras");
-            entity.Property(e => e.MbFrissitve)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("mb_frissitve");
-            entity.Property(e => e.Mbid).HasColumnName("mbid");
-            entity.Property(e => e.Nev).HasColumnName("nev");
-            entity.Property(e => e.Orszag)
+            entity.Property(e => e.Country)
                 .HasMaxLength(2)
                 .HasDefaultValueSql("'NULL'")
                 .IsFixedLength()
-                .HasColumnName("orszag");
-            entity.Property(e => e.RendezesiNev)
-                .HasMaxLength(255)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("rendezesi_nev");
-            entity.Property(e => e.Tipus)
-                .HasMaxLength(30)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("tipus");
-        });
-
-        modelBuilder.Entity<Ertekelesek>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("ertekelesek");
-
-            entity.HasIndex(e => new { e.AlbumId, e.Letrehozva }, "idx_ertekelesek_album");
-
-            entity.HasIndex(e => new { e.FelhasznaloId, e.AlbumId }, "uq_ertekelesek_fa").IsUnique();
-
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.AlbumId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("album_id");
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.Modositva)
-                .ValueGeneratedOnAddOrUpdate()
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("modositva");
-            entity.Property(e => e.Pontszam)
-                .HasColumnType("tinyint(3) unsigned")
-                .HasColumnName("pontszam");
-            entity.Property(e => e.Rejtett).HasColumnName("rejtett");
-            entity.Property(e => e.Velemeny)
+                .HasColumnName("country");
+            entity.Property(e => e.Description)
                 .HasDefaultValueSql("'NULL'")
                 .HasColumnType("text")
-                .HasColumnName("velemeny");
-
-            entity.HasOne(d => d.Album).WithMany(p => p.Ertekelesek)
-                .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_ert_album");
-
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.Ertekelesek)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_ert_felh");
-        });
-
-        modelBuilder.Entity<Felhasznalok>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("felhasznalok");
-
-            entity.HasIndex(e => e.Email, "uq_felhasznalok_email").IsUnique();
-
-            entity.HasIndex(e => e.Felhasznalonev, "uq_felhasznalok_nev").IsUnique();
-
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.Bemutatkozas)
-                .HasMaxLength(500)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("bemutatkozas");
-            entity.Property(e => e.Email).HasColumnName("email");
-            entity.Property(e => e.Felhasznalonev)
-                .HasMaxLength(30)
-                .HasColumnName("felhasznalonev");
-            entity.Property(e => e.JelszoHash)
+                .HasColumnName("description");
+            entity.Property(e => e.Disambiguation)
                 .HasMaxLength(255)
-                .HasColumnName("jelszo_hash");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.ProfilkepUrl)
-                .HasMaxLength(500)
                 .HasDefaultValueSql("'NULL'")
-                .HasColumnName("profilkep_url");
-            entity.Property(e => e.Szerepkor)
-                .HasDefaultValueSql("'''felhasznalo'''")
-                .HasColumnType("enum('felhasznalo','moderator','admin')")
-                .HasColumnName("szerepkor");
-            entity.Property(e => e.TiltvaEddig)
+                .HasColumnName("disambiguation");
+            entity.Property(e => e.MbUpdatedAt)
                 .HasDefaultValueSql("'NULL'")
                 .HasColumnType("datetime")
-                .HasColumnName("tiltva_eddig");
-            entity.Property(e => e.UtolsoBelepes)
+                .HasColumnName("mb_updated_at");
+            entity.Property(e => e.Mbid).HasColumnName("mbid");
+            entity.Property(e => e.Name).HasColumnName("name");
+            entity.Property(e => e.SortName)
+                .HasMaxLength(255)
                 .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("utolso_belepes");
+                .HasColumnName("sort_name");
+            entity.Property(e => e.Type)
+                .HasMaxLength(30)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("type");
         });
 
-        modelBuilder.Entity<Hozzaszolasok>(entity =>
+        modelBuilder.Entity<ArtistFollow>(entity =>
+        {
+            entity.HasKey(e => new { e.UserId, e.ArtistId }).HasName("PRIMARY");
+
+            entity.ToTable("artist_follows");
+
+            entity.HasIndex(e => e.ArtistId, "idx_artist_follows_artist");
+
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
+            entity.Property(e => e.ArtistId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("artist_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.Artist).WithMany(p => p.ArtistFollows)
+                .HasForeignKey(d => d.ArtistId)
+                .HasConstraintName("fk_artist_follows_artist");
+
+            entity.HasOne(d => d.User).WithMany(p => p.ArtistFollows)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_artist_follows_user");
+        });
+
+        modelBuilder.Entity<Comment>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
-            entity.ToTable("hozzaszolasok");
+            entity.ToTable("comments");
 
-            entity.HasIndex(e => new { e.BejegyzesId, e.Letrehozva }, "idx_hsz_bejegyzes");
+            entity.HasIndex(e => new { e.PostId, e.CreatedAt }, "idx_comments_post");
 
-            entity.HasIndex(e => e.FelhasznaloId, "idx_hsz_felh");
+            entity.HasIndex(e => e.UserId, "idx_comments_user");
 
             entity.Property(e => e.Id)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("id");
-            entity.Property(e => e.BejegyzesId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("bejegyzes_id");
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.Rejtett).HasColumnName("rejtett");
-            entity.Property(e => e.Szoveg)
+            entity.Property(e => e.Body)
                 .HasMaxLength(2000)
-                .HasColumnName("szoveg");
-
-            entity.HasOne(d => d.Bejegyzes).WithMany(p => p.Hozzaszolasok)
-                .HasForeignKey(d => d.BejegyzesId)
-                .HasConstraintName("fk_hsz_bej");
-
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.Hozzaszolasok)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_hsz_felh");
-        });
-
-        modelBuilder.Entity<Kedvelesek>(entity =>
-        {
-            entity.HasKey(e => new { e.FelhasznaloId, e.BejegyzesId }).HasName("PRIMARY");
-
-            entity.ToTable("kedvelesek");
-
-            entity.HasIndex(e => e.BejegyzesId, "idx_kedv_bej");
-
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.BejegyzesId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("bejegyzes_id");
-            entity.Property(e => e.Letrehozva)
+                .HasColumnName("body");
+            entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("'current_timestamp()'")
                 .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
+                .HasColumnName("created_at");
+            entity.Property(e => e.IsHidden).HasColumnName("is_hidden");
+            entity.Property(e => e.PostId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("post_id");
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
 
-            entity.HasOne(d => d.Bejegyzes).WithMany(p => p.Kedvelesek)
-                .HasForeignKey(d => d.BejegyzesId)
-                .HasConstraintName("fk_kedv_bej");
+            entity.HasOne(d => d.Post).WithMany(p => p.Comments)
+                .HasForeignKey(d => d.PostId)
+                .HasConstraintName("fk_comments_post");
 
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.Kedvelesek)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_kedv_felh");
+            entity.HasOne(d => d.User).WithMany(p => p.Comments)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_comments_user");
         });
 
-        modelBuilder.Entity<KedvencAlbumok>(entity =>
+        modelBuilder.Entity<FavoriteAlbum>(entity =>
         {
-            entity.HasKey(e => new { e.FelhasznaloId, e.AlbumId }).HasName("PRIMARY");
+            entity.HasKey(e => new { e.UserId, e.AlbumId }).HasName("PRIMARY");
 
-            entity.ToTable("kedvenc_albumok");
+            entity.ToTable("favorite_albums");
 
-            entity.HasIndex(e => e.AlbumId, "idx_kedvenc_album");
+            entity.HasIndex(e => e.AlbumId, "idx_favorite_albums_album");
 
-            entity.Property(e => e.FelhasznaloId)
+            entity.Property(e => e.UserId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
+                .HasColumnName("user_id");
             entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("album_id");
-            entity.Property(e => e.Hozzaadva)
+            entity.Property(e => e.AddedAt)
                 .HasDefaultValueSql("'current_timestamp()'")
                 .HasColumnType("datetime")
-                .HasColumnName("hozzaadva");
-            entity.Property(e => e.Pozicio)
+                .HasColumnName("added_at");
+            entity.Property(e => e.Position)
                 .HasColumnType("tinyint(3) unsigned")
-                .HasColumnName("pozicio");
+                .HasColumnName("position");
 
-            entity.HasOne(d => d.Album).WithMany(p => p.KedvencAlbumok)
+            entity.HasOne(d => d.Album).WithMany(p => p.FavoriteAlbums)
                 .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_ked_album");
+                .HasConstraintName("fk_favorite_albums_album");
 
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.KedvencAlbumok)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_ked_felh");
+            entity.HasOne(d => d.User).WithMany(p => p.FavoriteAlbums)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_favorite_albums_user");
         });
 
-        modelBuilder.Entity<Kovetesek>(entity =>
-        {
-            entity.HasKey(e => new { e.KovetoId, e.KovetettId }).HasName("PRIMARY");
-
-            entity.ToTable("kovetesek");
-
-            entity.HasIndex(e => e.KovetettId, "idx_kovetesek_kovetett");
-
-            entity.Property(e => e.KovetoId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("koveto_id");
-            entity.Property(e => e.KovetettId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("kovetett_id");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-
-            entity.HasOne(d => d.Kovetett).WithMany(p => p.KovetesekKovetett)
-                .HasForeignKey(d => d.KovetettId)
-                .HasConstraintName("fk_kov_kovetett");
-
-            entity.HasOne(d => d.Koveto).WithMany(p => p.KovetesekKoveto)
-                .HasForeignKey(d => d.KovetoId)
-                .HasConstraintName("fk_kov_koveto");
-        });
-
-        modelBuilder.Entity<ListaElemek>(entity =>
-        {
-            entity.HasKey(e => new { e.ListaId, e.AlbumId }).HasName("PRIMARY");
-
-            entity.ToTable("lista_elemek");
-
-            entity.HasIndex(e => e.AlbumId, "idx_lista_elemek_album");
-
-            entity.HasIndex(e => new { e.ListaId, e.Pozicio }, "idx_lista_elemek_sorrend");
-
-            entity.Property(e => e.ListaId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("lista_id");
-            entity.Property(e => e.AlbumId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("album_id");
-            entity.Property(e => e.Hozzaadva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("hozzaadva");
-            entity.Property(e => e.Megjegyzes)
-                .HasMaxLength(500)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnName("megjegyzes");
-            entity.Property(e => e.Pozicio)
-                .HasColumnType("smallint(5) unsigned")
-                .HasColumnName("pozicio");
-
-            entity.HasOne(d => d.Album).WithMany(p => p.ListaElemek)
-                .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_le_album");
-
-            entity.HasOne(d => d.Lista).WithMany(p => p.ListaElemek)
-                .HasForeignKey(d => d.ListaId)
-                .HasConstraintName("fk_le_lista");
-        });
-
-        modelBuilder.Entity<Listak>(entity =>
+        modelBuilder.Entity<Genre>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
-            entity.ToTable("listak");
+            entity.ToTable("genres");
 
-            entity.HasIndex(e => e.FelhasznaloId, "idx_listak_felh");
+            entity.HasIndex(e => e.Mbid, "uq_genres_mbid").IsUnique();
 
-            entity.Property(e => e.Id)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("id");
-            entity.Property(e => e.Cim)
-                .HasMaxLength(100)
-                .HasColumnName("cim");
-            entity.Property(e => e.FelhasznaloId)
-                .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.Leiras)
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("text")
-                .HasColumnName("leiras");
-            entity.Property(e => e.Letrehozva)
-                .HasDefaultValueSql("'current_timestamp()'")
-                .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.Modositva)
-                .ValueGeneratedOnAddOrUpdate()
-                .HasDefaultValueSql("'NULL'")
-                .HasColumnType("datetime")
-                .HasColumnName("modositva");
-            entity.Property(e => e.Publikus)
-                .IsRequired()
-                .HasDefaultValueSql("'1'")
-                .HasColumnName("publikus");
-            entity.Property(e => e.Rangsorolt).HasColumnName("rangsorolt");
-
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.Listak)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_listak_felh");
-        });
-
-        modelBuilder.Entity<Mufajok>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("mufajok");
-
-            entity.HasIndex(e => e.Mbid, "uq_mufajok_mbid").IsUnique();
-
-            entity.HasIndex(e => e.Nev, "uq_mufajok_nev").IsUnique();
+            entity.HasIndex(e => e.Name, "uq_genres_name").IsUnique();
 
             entity.Property(e => e.Id)
                 .HasColumnType("int(10) unsigned")
@@ -731,53 +340,250 @@ public partial class TrackListContext : DbContext
             entity.Property(e => e.Mbid)
                 .HasDefaultValueSql("'NULL'")
                 .HasColumnName("mbid");
-            entity.Property(e => e.Nev)
+            entity.Property(e => e.Name)
                 .HasMaxLength(100)
-                .HasColumnName("nev");
+                .HasColumnName("name");
         });
 
-        modelBuilder.Entity<ZeneszamErtekelesek>(entity =>
+        modelBuilder.Entity<ListItem>(entity =>
         {
-            entity.HasKey(e => new { e.FelhasznaloId, e.ZeneszamId }).HasName("PRIMARY");
+            entity.HasKey(e => new { e.ListId, e.AlbumId }).HasName("PRIMARY");
 
-            entity.ToTable("zeneszam_ertekelesek");
+            entity.ToTable("list_items");
 
-            entity.HasIndex(e => e.ZeneszamId, "idx_zert_zeneszam");
+            entity.HasIndex(e => e.AlbumId, "idx_list_items_album");
 
-            entity.Property(e => e.FelhasznaloId)
+            entity.HasIndex(e => new { e.ListId, e.Position }, "idx_list_items_order");
+
+            entity.Property(e => e.ListId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("felhasznalo_id");
-            entity.Property(e => e.ZeneszamId)
+                .HasColumnName("list_id");
+            entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("zeneszam_id");
-            entity.Property(e => e.Letrehozva)
+                .HasColumnName("album_id");
+            entity.Property(e => e.AddedAt)
                 .HasDefaultValueSql("'current_timestamp()'")
                 .HasColumnType("datetime")
-                .HasColumnName("letrehozva");
-            entity.Property(e => e.Pontszam)
-                .HasColumnType("tinyint(3) unsigned")
-                .HasColumnName("pontszam");
+                .HasColumnName("added_at");
+            entity.Property(e => e.Note)
+                .HasMaxLength(500)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("note");
+            entity.Property(e => e.Position)
+                .HasColumnType("smallint(5) unsigned")
+                .HasColumnName("position");
 
-            entity.HasOne(d => d.Felhasznalo).WithMany(p => p.ZeneszamErtekelesek)
-                .HasForeignKey(d => d.FelhasznaloId)
-                .HasConstraintName("fk_zert_felh");
+            entity.HasOne(d => d.Album).WithMany(p => p.ListItems)
+                .HasForeignKey(d => d.AlbumId)
+                .HasConstraintName("fk_list_items_album");
 
-            entity.HasOne(d => d.Zeneszam).WithMany(p => p.ZeneszamErtekelesek)
-                .HasForeignKey(d => d.ZeneszamId)
-                .HasConstraintName("fk_zert_zsz");
+            entity.HasOne(d => d.List).WithMany(p => p.ListItems)
+                .HasForeignKey(d => d.ListId)
+                .HasConstraintName("fk_list_items_list");
         });
 
-        modelBuilder.Entity<Zeneszamok>(entity =>
+        modelBuilder.Entity<Post>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
-            entity.ToTable("zeneszamok");
+            entity.ToTable("posts");
 
-            entity.HasIndex(e => e.Cim, "ft_zeneszamok_cim");
+            entity.HasIndex(e => e.AlbumId, "fk_posts_album");
 
-            entity.HasIndex(e => e.RecordingMbid, "idx_zeneszamok_recording");
+            entity.HasIndex(e => e.ListId, "fk_posts_list");
 
-            entity.HasIndex(e => new { e.AlbumId, e.Lemez, e.Pozicio }, "uq_zeneszamok_hely").IsUnique();
+            entity.HasIndex(e => e.ReviewId, "fk_posts_review");
+
+            entity.HasIndex(e => e.CreatedAt, "idx_posts_created");
+
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt }, "idx_posts_user");
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.AlbumId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("album_id");
+            entity.Property(e => e.Body)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("text")
+                .HasColumnName("body");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.IsHidden).HasColumnName("is_hidden");
+            entity.Property(e => e.ListId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("list_id");
+            entity.Property(e => e.ReviewId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("review_id");
+            entity.Property(e => e.Type)
+                .HasDefaultValueSql("'''post'''")
+                .HasColumnType("enum('post','review','list')")
+                .HasColumnName("type");
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
+
+            entity.HasOne(d => d.Album).WithMany(p => p.Posts)
+                .HasForeignKey(d => d.AlbumId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_posts_album");
+
+            entity.HasOne(d => d.List).WithMany(p => p.Posts)
+                .HasForeignKey(d => d.ListId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_posts_list");
+
+            entity.HasOne(d => d.Review).WithMany(p => p.Posts)
+                .HasForeignKey(d => d.ReviewId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_posts_review");
+
+            entity.HasOne(d => d.User).WithMany(p => p.Posts)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_posts_user");
+        });
+
+        modelBuilder.Entity<PostLike>(entity =>
+        {
+            entity.HasKey(e => new { e.UserId, e.PostId }).HasName("PRIMARY");
+
+            entity.ToTable("post_likes");
+
+            entity.HasIndex(e => e.PostId, "idx_post_likes_post");
+
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
+            entity.Property(e => e.PostId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("post_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.Post).WithMany(p => p.PostLikes)
+                .HasForeignKey(d => d.PostId)
+                .HasConstraintName("fk_post_likes_post");
+
+            entity.HasOne(d => d.User).WithMany(p => p.PostLikes)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_post_likes_user");
+        });
+
+        modelBuilder.Entity<Report>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("reports");
+
+            entity.HasIndex(e => e.CommentId, "fk_reports_comment");
+
+            entity.HasIndex(e => e.HandledById, "fk_reports_handled_by");
+
+            entity.HasIndex(e => e.PostId, "fk_reports_post");
+
+            entity.HasIndex(e => e.ReportedUserId, "fk_reports_reported_user");
+
+            entity.HasIndex(e => e.ReporterId, "fk_reports_reporter");
+
+            entity.HasIndex(e => e.ReviewId, "fk_reports_review");
+
+            entity.HasIndex(e => new { e.Status, e.CreatedAt }, "idx_reports_status");
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.CommentId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("comment_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.HandledAt)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("handled_at");
+            entity.Property(e => e.HandledById)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("handled_by_id");
+            entity.Property(e => e.PostId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("post_id");
+            entity.Property(e => e.Reason)
+                .HasMaxLength(500)
+                .HasColumnName("reason");
+            entity.Property(e => e.ReportedUserId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("reported_user_id");
+            entity.Property(e => e.ReporterId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("reporter_id");
+            entity.Property(e => e.ReviewId)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("review_id");
+            entity.Property(e => e.Status)
+                .HasDefaultValueSql("'''open'''")
+                .HasColumnType("enum('open','accepted','rejected')")
+                .HasColumnName("status");
+            entity.Property(e => e.Type)
+                .HasColumnType("enum('review','post','comment','user')")
+                .HasColumnName("type");
+
+            entity.HasOne(d => d.Comment).WithMany(p => p.Reports)
+                .HasForeignKey(d => d.CommentId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_reports_comment");
+
+            entity.HasOne(d => d.HandledBy).WithMany(p => p.ReportHandledBies)
+                .HasForeignKey(d => d.HandledById)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_reports_handled_by");
+
+            entity.HasOne(d => d.Post).WithMany(p => p.Reports)
+                .HasForeignKey(d => d.PostId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_reports_post");
+
+            entity.HasOne(d => d.ReportedUser).WithMany(p => p.ReportReportedUsers)
+                .HasForeignKey(d => d.ReportedUserId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_reports_reported_user");
+
+            entity.HasOne(d => d.Reporter).WithMany(p => p.ReportReporters)
+                .HasForeignKey(d => d.ReporterId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_reports_reporter");
+
+            entity.HasOne(d => d.Review).WithMany(p => p.Reports)
+                .HasForeignKey(d => d.ReviewId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_reports_review");
+        });
+
+        modelBuilder.Entity<Review>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("reviews");
+
+            entity.HasIndex(e => new { e.AlbumId, e.CreatedAt }, "idx_reviews_album");
+
+            entity.HasIndex(e => new { e.UserId, e.AlbumId }, "uq_reviews_user_album").IsUnique();
 
             entity.Property(e => e.Id)
                 .HasColumnType("int(10) unsigned")
@@ -785,29 +591,223 @@ public partial class TrackListContext : DbContext
             entity.Property(e => e.AlbumId)
                 .HasColumnType("int(10) unsigned")
                 .HasColumnName("album_id");
-            entity.Property(e => e.Cim)
-                .HasMaxLength(500)
-                .HasColumnName("cim");
-            entity.Property(e => e.EloadoSzoveg)
-                .HasMaxLength(500)
+            entity.Property(e => e.Body)
                 .HasDefaultValueSql("'NULL'")
-                .HasColumnName("eloado_szoveg");
-            entity.Property(e => e.HosszMs)
+                .HasColumnType("text")
+                .HasColumnName("body");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.IsHidden).HasColumnName("is_hidden");
+            entity.Property(e => e.Rating)
+                .HasColumnType("tinyint(3) unsigned")
+                .HasColumnName("rating");
+            entity.Property(e => e.UpdatedAt)
+                .ValueGeneratedOnAddOrUpdate()
                 .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("updated_at");
+            entity.Property(e => e.UserId)
                 .HasColumnType("int(10) unsigned")
-                .HasColumnName("hossz_ms");
-            entity.Property(e => e.Lemez)
+                .HasColumnName("user_id");
+
+            entity.HasOne(d => d.Album).WithMany(p => p.Reviews)
+                .HasForeignKey(d => d.AlbumId)
+                .HasConstraintName("fk_reviews_album");
+
+            entity.HasOne(d => d.User).WithMany(p => p.Reviews)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_reviews_user");
+        });
+
+        modelBuilder.Entity<Track>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("tracks");
+
+            entity.HasIndex(e => e.Title, "ft_tracks_title");
+
+            entity.HasIndex(e => e.RecordingMbid, "idx_tracks_recording");
+
+            entity.HasIndex(e => new { e.AlbumId, e.DiscNumber, e.Position }, "uq_tracks_position").IsUnique();
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.AlbumId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("album_id");
+            entity.Property(e => e.ArtistCredit)
+                .HasMaxLength(500)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("artist_credit");
+            entity.Property(e => e.DiscNumber)
                 .HasDefaultValueSql("'1'")
                 .HasColumnType("tinyint(3) unsigned")
-                .HasColumnName("lemez");
-            entity.Property(e => e.Pozicio)
+                .HasColumnName("disc_number");
+            entity.Property(e => e.LengthMs)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("length_ms");
+            entity.Property(e => e.Position)
                 .HasColumnType("smallint(5) unsigned")
-                .HasColumnName("pozicio");
+                .HasColumnName("position");
             entity.Property(e => e.RecordingMbid).HasColumnName("recording_mbid");
+            entity.Property(e => e.Title)
+                .HasMaxLength(500)
+                .HasColumnName("title");
 
-            entity.HasOne(d => d.Album).WithMany(p => p.Zeneszamok)
+            entity.HasOne(d => d.Album).WithMany(p => p.Tracks)
                 .HasForeignKey(d => d.AlbumId)
-                .HasConstraintName("fk_zeneszamok_album");
+                .HasConstraintName("fk_tracks_album");
+        });
+
+        modelBuilder.Entity<TrackRating>(entity =>
+        {
+            entity.HasKey(e => new { e.UserId, e.TrackId }).HasName("PRIMARY");
+
+            entity.ToTable("track_ratings");
+
+            entity.HasIndex(e => e.TrackId, "idx_track_ratings_track");
+
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
+            entity.Property(e => e.TrackId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("track_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.Rating)
+                .HasColumnType("tinyint(3) unsigned")
+                .HasColumnName("rating");
+
+            entity.HasOne(d => d.Track).WithMany(p => p.TrackRatings)
+                .HasForeignKey(d => d.TrackId)
+                .HasConstraintName("fk_track_ratings_track");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TrackRatings)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_track_ratings_user");
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("users");
+
+            entity.HasIndex(e => e.Email, "uq_users_email").IsUnique();
+
+            entity.HasIndex(e => e.Username, "uq_users_username").IsUnique();
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.BannedUntil)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("banned_until");
+            entity.Property(e => e.Bio)
+                .HasMaxLength(500)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("bio");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.Email).HasColumnName("email");
+            entity.Property(e => e.LastLoginAt)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("last_login_at");
+            entity.Property(e => e.PasswordHash)
+                .HasMaxLength(255)
+                .HasColumnName("password_hash");
+            entity.Property(e => e.ProfilePictureUrl)
+                .HasMaxLength(500)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnName("profile_picture_url");
+            entity.Property(e => e.Role)
+                .HasDefaultValueSql("'''user'''")
+                .HasColumnType("enum('user','moderator','admin')")
+                .HasColumnName("role");
+            entity.Property(e => e.Username)
+                .HasMaxLength(30)
+                .HasColumnName("username");
+        });
+
+        modelBuilder.Entity<UserFollow>(entity =>
+        {
+            entity.HasKey(e => new { e.FollowerId, e.FollowedId }).HasName("PRIMARY");
+
+            entity.ToTable("user_follows");
+
+            entity.HasIndex(e => e.FollowedId, "idx_user_follows_followed");
+
+            entity.Property(e => e.FollowerId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("follower_id");
+            entity.Property(e => e.FollowedId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("followed_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.Followed).WithMany(p => p.UserFollowFolloweds)
+                .HasForeignKey(d => d.FollowedId)
+                .HasConstraintName("fk_user_follows_followed");
+
+            entity.HasOne(d => d.Follower).WithMany(p => p.UserFollowFollowers)
+                .HasForeignKey(d => d.FollowerId)
+                .HasConstraintName("fk_user_follows_follower");
+        });
+
+        modelBuilder.Entity<UserList>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("user_lists");
+
+            entity.HasIndex(e => e.UserId, "idx_user_lists_user");
+
+            entity.Property(e => e.Id)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("'current_timestamp()'")
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.Property(e => e.Description)
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("text")
+                .HasColumnName("description");
+            entity.Property(e => e.IsPublic)
+                .IsRequired()
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("is_public");
+            entity.Property(e => e.IsRanked).HasColumnName("is_ranked");
+            entity.Property(e => e.Title)
+                .HasMaxLength(100)
+                .HasColumnName("title");
+            entity.Property(e => e.UpdatedAt)
+                .ValueGeneratedOnAddOrUpdate()
+                .HasDefaultValueSql("'NULL'")
+                .HasColumnType("datetime")
+                .HasColumnName("updated_at");
+            entity.Property(e => e.UserId)
+                .HasColumnType("int(10) unsigned")
+                .HasColumnName("user_id");
+
+            entity.HasOne(d => d.User).WithMany(p => p.UserLists)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("fk_user_lists_user");
         });
 
         OnModelCreatingPartial(modelBuilder);
